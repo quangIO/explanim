@@ -1,0 +1,571 @@
+:root {
+  --k-pad: #24232a;
+  --k-pin: #263441;
+  --k-victim: #58462d;
+  --k-overflow: #583032;
+  --k-cushion: #294439;
+  --k-payload: #44394d;
+  --k-hole: transparent;
+  --k-free: transparent;
+}
+/* ByteGrid */
+.bg-title,
+.bf-title,
+.gw-title,
+.ml-title,
+.fp-title {
+  fill: var(--faint);
+  font: 600 12px var(--sans);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.bg-cell {
+  fill: var(--surface);
+  stroke: var(--rule);
+}
+.in-window .bg-cell {
+  stroke: var(--accent);
+}
+.masked .bg-cell {
+  fill: var(--bg);
+}
+.masked .bg-hex {
+  fill: var(--faint);
+}
+.bg-hex {
+  fill: var(--ink);
+  font: 500 20px var(--sans);
+  text-anchor: middle;
+}
+.bg-caption {
+  fill: var(--faint);
+  font: 500 14px var(--sans);
+  text-anchor: middle;
+  letter-spacing: 0.04em;
+}
+.bg-window,
+.ml-highlight {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  pointer-events: none;
+}
+.bg-reint {
+  fill: none;
+  stroke: var(--cool);
+  stroke-width: 1.5;
+}
+.bg-reint.f2 {
+  stroke: var(--good);
+}
+.bg-reint.p {
+  stroke: var(--violet);
+}
+.bg-reint-label {
+  fill: var(--muted);
+  font: 500 19px var(--sans);
+  text-anchor: middle;
+}
+
+/* BitField */
+.bf-cell {
+  fill: var(--surface);
+  stroke: var(--rule);
+}
+.bf-highlight > .bf-cell {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.bf-bit {
+  fill: var(--muted);
+  font: 500 13px var(--sans);
+  text-anchor: middle;
+}
+.bit-1 .bf-cell {
+  fill: color-mix(in srgb, var(--accent) 22%, var(--surface));
+}
+.bit-1 .bf-bit {
+  fill: var(--ink);
+}
+.bf-field-underline {
+  fill: var(--rule-strong);
+  stroke: none;
+}
+.bf-label {
+  fill: var(--faint);
+  font: 600 10px var(--sans);
+  text-anchor: start;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.bf-field.hl .bf-label,
+.hl > .bf-label {
+  fill: var(--accent);
+}
+.bf-field.hl .bf-field-underline {
+  fill: var(--accent);
+}
+
+/* MemoryLane */
+.slot-box {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.slot-label {
+  fill: var(--ink);
+  font: 500 14px var(--sans);
+  text-anchor: middle;
+}
+.slot-pad .slot-box {
+  fill: var(--k-pad);
+}
+.slot-pin .slot-box {
+  fill: var(--k-pin);
+}
+.slot-victim .slot-box {
+  fill: var(--k-victim);
+}
+.slot-cushion .slot-box {
+  fill: var(--k-cushion);
+}
+.slot-hole .slot-box {
+  fill: none;
+  stroke: var(--faint);
+  stroke-dasharray: 4 4;
+}
+.slot-overflow .slot-box {
+  fill: var(--k-overflow);
+}
+.slot-payload .slot-box {
+  fill: var(--k-payload);
+}
+.slot-free .slot-box {
+  fill: none;
+  stroke: var(--faint);
+  stroke-dasharray: 4 4;
+}
+.slot-victim .slot-label,
+.slot-pin .slot-label,
+.slot-overflow .slot-label,
+.slot-payload .slot-label,
+.slot-cushion .slot-label {
+  fill: #f4f1ea;
+}
+.slot-hole .slot-label,
+.slot-free .slot-label {
+  fill: var(--faint);
+}
+.oob-arrow {
+  stroke: var(--danger);
+  stroke-width: 2.5;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* GraphWalk */
+.gw-node-box {
+  fill: var(--bg);
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.gw-node-label {
+  fill: var(--muted);
+  font: 500 14px var(--sans);
+  text-anchor: middle;
+}
+.gw-node.visited .gw-node-box {
+  stroke: var(--cool);
+}
+.gw-node.visited .gw-node-label {
+  fill: var(--ink);
+}
+.gw-node.current .gw-node-box {
+  stroke: var(--accent);
+  stroke-width: 2;
+  fill: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.gw-node.current .gw-node-label {
+  fill: var(--ink);
+}
+.gw-edge {
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+  fill: none;
+}
+.gw-edge.visited {
+  stroke: var(--cool);
+}
+.gw-edge.active {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.gw-edge.edge-alt {
+  stroke: var(--violet);
+  stroke-dasharray: 5 4;
+}
+.gw-edge-label {
+  fill: var(--faint);
+  font: 500 11px var(--sans);
+  text-anchor: middle;
+}
+.gw-edge-label.active {
+  fill: var(--accent);
+}
+.gw-edge-label.edge-alt {
+  fill: var(--violet);
+}
+.gw-edge-label-bg {
+  fill: var(--bg);
+}
+.gw-arrowhead {
+  fill: var(--rule-strong);
+}
+.gw-arrowhead.active {
+  fill: var(--accent);
+}
+
+/* FlowPipeline */
+.fp-box-rect {
+  fill: var(--bg);
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.fp-box-label {
+  fill: var(--ink);
+  font: 500 13px var(--sans);
+  text-anchor: middle;
+}
+.fp-col-rule {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.fp-arrow {
+  stroke: var(--muted);
+  stroke-width: 1.5;
+  fill: none;
+}
+.fp-arrowhead {
+  fill: var(--muted);
+}
+.fp-arrowhead.active {
+  fill: var(--accent);
+}
+.fp-note {
+  fill: var(--faint);
+  font: 500 11px var(--sans);
+  text-anchor: middle;
+}
+.fp-counter {
+  fill: var(--accent);
+  font: 600 22px var(--sans);
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
+}
+.fp-row.active .fp-box-rect {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.fp-row.active .fp-arrow {
+  stroke: var(--accent);
+}
+.fp-row.dim {
+  opacity: 0.76;
+}
+
+/* NumberLine */
+.nl-axis {
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+}
+.nl-axis-label {
+  fill: var(--faint);
+  font: 600 11px var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.nl-tick {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.nl-window {
+  fill: rgba(230, 179, 77, 0.07);
+}
+.nl-screen {
+  fill: #05070d;
+  stroke: var(--rule-strong);
+}
+.nl-connector {
+  stroke: var(--rule);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.nl-ray {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.nl-screen-hit {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.nl-target line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.nl-target-label {
+  fill: var(--accent);
+  font: 600 13px var(--sans);
+  text-anchor: middle;
+}
+.nl-target.off .nl-target-label {
+  fill: var(--danger);
+}
+.nl-est {
+  opacity: 0;
+}
+.nl-est line {
+  stroke: var(--cool);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.nl-est-label {
+  fill: var(--cool);
+  font: 500 11px var(--sans);
+  text-anchor: middle;
+}
+.nl-cell {
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+.nl-lit {
+  fill: rgba(230, 179, 77, 0.28);
+}
+
+/* Diagram (declarative boxes + sticky connectors) */
+/* Diagram opacity belongs to the scene timeline. */
+.dg-node-box {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.dg-node-label {
+  fill: var(--ink);
+  font: 500 13px var(--sans);
+}
+.dg-node-sub {
+  fill: var(--muted);
+  font: 500 11px var(--sans);
+  text-anchor: middle;
+}
+.dg-node.hl .dg-node-box {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.dg-node.struck .dg-node-box {
+  opacity: 0.4;
+}
+.dg-node.struck .dg-node-label {
+  text-decoration: line-through;
+  fill: var(--faint);
+}
+.dg-edge {
+  fill: none;
+  stroke-width: 2;
+}
+.dg-edge.dg-flow {
+  stroke: var(--muted);
+}
+.dg-edge.dg-ref {
+  stroke: var(--cool);
+}
+.dg-edge.dg-oob {
+  stroke: var(--danger);
+}
+.dg-edge.active {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.dg-head-flow {
+  fill: var(--muted);
+}
+.dg-head-ref {
+  fill: var(--cool);
+}
+.dg-head-oob {
+  fill: var(--danger);
+}
+.dg-head-active {
+  fill: var(--accent);
+}
+.dg-edge-label {
+  font: 500 12px var(--sans);
+}
+.dg-edge-label.dg-flow {
+  fill: var(--muted);
+}
+.dg-edge-label.dg-ref {
+  fill: var(--cool);
+}
+.dg-edge-label.dg-oob {
+  fill: var(--danger);
+}
+.active > .dg-edge-label {
+  fill: var(--accent);
+}
+.dg-edge-label-bg {
+  fill: var(--bg);
+}
+
+/* Bisect (read bits by halving the interval) */
+.bs-bar {
+  fill: var(--surface);
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.bs-grid {
+  stroke: rgba(120, 150, 190, 0.09);
+  stroke-width: 1;
+}
+.bs-half {
+  fill: rgba(230, 179, 77, 0.16);
+}
+.bs-mid {
+  stroke: var(--faint);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+.bs-x line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.bs-x circle {
+  fill: var(--accent);
+}
+.bs-xlabel {
+  fill: var(--accent);
+  font: 600 15px var(--sans);
+}
+.bs-edge {
+  fill: var(--muted);
+  font: 500 15px var(--sans);
+}
+.bs-bin {
+  fill: var(--ink);
+  font: 600 34px var(--sans);
+  letter-spacing: 3px;
+}
+.bs-cur {
+  fill: var(--accent);
+}
+.bs-q {
+  fill: var(--faint);
+  letter-spacing: 3px;
+}
+.bs-tick {
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+
+/* Ladder (coarse and fine zoom) */
+.ld-strip {
+  fill: #05070d;
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.ld-grid {
+  stroke: rgba(120, 150, 190, 0.1);
+  stroke-width: 1;
+}
+.ld-center {
+  stroke: var(--faint);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+.ld-edge {
+  fill: var(--faint);
+  font: 500 12px var(--sans);
+}
+.ld-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.ld-dot {
+  fill: var(--accent);
+}
+.ld-resid {
+  fill: rgba(230, 179, 77, 0.45);
+}
+.ld-clamp path {
+  fill: var(--danger);
+}
+.ld-exp-axis {
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+}
+.ld-exp-label {
+  fill: var(--faint);
+  font: 600 11px var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.ld-exp-br {
+  fill: rgba(116, 160, 214, 0.15);
+  stroke: var(--cool);
+  stroke-width: 1;
+}
+.ld-exp-mk {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.ld-read {
+  fill: var(--ink);
+  font: 500 15px var(--sans);
+}
+.ld-read.k {
+  fill: var(--accent);
+}
+.ld-read.dim {
+  fill: var(--muted);
+}
+.ld-strip.off {
+  stroke: var(--danger);
+}
+.ld-chip {
+  font: 600 12px var(--sans);
+  letter-spacing: 0.04em;
+  fill: var(--faint);
+}
+.ld-chip.off {
+  fill: var(--danger);
+}
+.ld-erframe {
+  fill: none;
+  stroke: var(--rule-strong);
+  stroke-width: 1;
+}
+.ld-est {
+  fill: rgba(230, 179, 77, 0.55);
+}
+.ld-res {
+  fill: rgba(120, 120, 130, 0.14);
+}
+.ld-erlabel {
+  fill: var(--accent);
+  font: 600 10px var(--sans);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.ld-erlabel.dim {
+  fill: var(--faint);
+}
+.ld-bin {
+  fill: var(--ink);
+  font: 600 26px var(--sans);
+  letter-spacing: 0.06em;
+}
+.ld-q {
+  fill: var(--faint);
+}
+.fp-lifeline {
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+}

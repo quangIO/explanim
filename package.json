@@ -1,0 +1,94 @@
+{
+  "name": "explanim",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "description": "Author interactive technical presentations and subtitled videos in TypeScript.",
+  "keywords": [
+    "animation",
+    "presentations",
+    "technical-education",
+    "typescript",
+    "svg",
+    "gsap"
+  ],
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "example",
+    "src/theme/fonts/OFL.txt"
+  ],
+  "exports": {
+    ".": "./dist/index.js",
+    "./core": "./dist/core/index.js",
+    "./authoring": "./dist/authoring/index.js",
+    "./motion": "./dist/motion/index.js",
+    "./presentation": "./dist/presentation/index.js",
+    "./render": "./dist/relay/render.js",
+    "./math": "./dist/math/index.js",
+    "./svg": "./dist/svg/index.js",
+    "./three": "./dist/integrations/three/index.js",
+    "./maps": "./dist/integrations/maps/index.js",
+    "./vite": "./dist/relay/vite.js",
+    "./relay": "./dist/relay/index.js",
+    "./theme.css": "./dist/theme/index.css",
+    "./stage.css": "./dist/presentation/stage.css"
+  },
+  "scripts": {
+    "dev": "vite",
+    "video": "pnpm build:lib && node example/render.mjs",
+    "build": "pnpm build:lib && tsc -p tests/tsconfig.consumer.json && vite build",
+    "build:lib": "node scripts/build.mjs",
+    "prepack": "pnpm build:lib",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check:motion": "node tests/browser/motion.mjs",
+    "check:browser": "node tests/browser/framework.mjs && node tests/browser/navigation.mjs && node tests/browser/devtools.mjs && pnpm check:motion && node tests/browser/example.mjs",
+    "check": "pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm check:browser",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "dependencies": {
+    "@mathjax/mathjax-tex-font": "4.1.3",
+    "@mathjax/src": "^4.1.3",
+    "gsap": "^3.15.0",
+    "qrcode": "1.5.4"
+  },
+  "peerDependencies": {
+    "maplibre-gl": "^6.15.0",
+    "playwright": "^1.63.0",
+    "three": "^0.186.0",
+    "vite": "^8.3.7"
+  },
+  "peerDependenciesMeta": {
+    "playwright": {
+      "optional": true
+    },
+    "maplibre-gl": {
+      "optional": true
+    },
+    "three": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.2",
+    "@types/qrcode": "1.5.6",
+    "@types/three": "^0.186.0",
+    "maplibre-gl": "^6.15.0",
+    "playwright": "^1.63.0",
+    "prettier": "3.6.2",
+    "three": "^0.186.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.7",
+    "vitest": "^5.0.3"
+  }
+}

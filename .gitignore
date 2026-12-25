@@ -1,0 +1,10 @@
+node_modules/
+dist/
+demo-dist/
+media/
+coverage/
+*.tgz
+*.tsbuildinfo
+*.log
+.env*
+.DS_Store

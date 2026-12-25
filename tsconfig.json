@@ -1,0 +1,33 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "types": ["node", "vite/client"],
+    "paths": {
+      "explanim": ["./src/index.ts"],
+      "explanim/core": ["./src/core/index.ts"],
+      "explanim/authoring": ["./src/authoring/index.ts"],
+      "explanim/motion": ["./src/motion/index.ts"],
+      "explanim/presentation": ["./src/presentation/index.ts"],
+      "explanim/render": ["./src/relay/render.ts"],
+      "explanim/math": ["./src/math/index.ts"],
+      "explanim/svg": ["./src/svg/index.ts"],
+      "explanim/three": ["./src/integrations/three/index.ts"],
+      "explanim/maps": ["./src/integrations/maps/index.ts"],
+      "explanim/vite": ["./src/relay/vite.ts"],
+      "explanim/relay": ["./src/relay/index.ts"],
+      "explanim/theme.css": ["./src/theme/index.css"],
+      "explanim/stage.css": ["./src/presentation/stage.css"]
+    }
+  },
+  "include": ["src", "example", "tests", "vite.config.ts", "vitest.config.ts"]
+}

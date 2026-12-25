@@ -1,0 +1,114 @@
+@font-face {
+  font-family: 'Jost';
+  font-weight: 400;
+  src: url('./fonts/Jost-400-Book.otf') format('opentype');
+}
+@font-face {
+  font-family: 'Jost';
+  font-weight: 500;
+  src: url('./fonts/Jost-500-Medium.otf') format('opentype');
+}
+@font-face {
+  font-family: 'Jost';
+  font-weight: 600;
+  src: url('./fonts/Jost-600-Semi.otf') format('opentype');
+}
+
+:root {
+  --bg: #000;
+  --ink: #f2f2f2;
+  --muted: #b9b8c1;
+  --faint: #9597a4;
+  --rule: #292c35;
+  --rule-strong: #4c505e;
+  --surface: #16171c;
+  --accent: #f0b64e;
+  --cool: #91b4d3;
+  --danger: #ef8177;
+  --good: #6fae8e;
+  --violet: #9c88c6;
+  --sans: 'Jost', system-ui, sans-serif;
+}
+
+/* A full-page host is opt-in. Embedded decks can inherit their own layout. */
+body:has(> .explanim) {
+  margin: 0;
+}
+body:has(> .explanim),
+.explanim {
+  color: var(--ink);
+  background: var(--bg);
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+.explanim {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.explanim *,
+.explanim *::after,
+.explanim *::before {
+  box-sizing: border-box;
+}
+.explanim > .stage-mount {
+  position: relative;
+  min-height: 0;
+}
+.explanim > .deck-controls {
+  position: relative;
+  padding-inline: max(16px, 7.5vw);
+}
+.story-chapter {
+  font: 600 17px/1 var(--sans);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.story-title {
+  font: 500 56px/1.1 var(--sans);
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.story-caption {
+  font: 400 25px/1.35 var(--sans);
+  color: var(--muted);
+}
+.story-label {
+  fill: var(--ink);
+  font: 400 26px var(--sans);
+}
+.story-label.small {
+  font-size: 21px;
+  fill: var(--muted);
+}
+.story-box {
+  fill: var(--surface);
+  stroke: var(--rule-strong);
+  stroke-width: 1.5;
+}
+.story-arrow {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+.story-label.accent {
+  fill: var(--accent);
+}
+.story-label.cool {
+  fill: var(--cool);
+}
+.story-label.danger {
+  fill: var(--danger);
+}
+:is(.story-box, .story-arrow).accent {
+  stroke: var(--accent);
+}
+:is(.story-box, .story-arrow).cool {
+  stroke: var(--cool);
+}
+:is(.story-box, .story-arrow).danger {
+  stroke: var(--danger);
+}

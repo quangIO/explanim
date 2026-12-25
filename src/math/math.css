@@ -1,0 +1,16 @@
+/* MathJax owns the math font, glyph paths, fractions and baseline. */
+mjx-container[jax='SVG'] {
+  font-size: 1.15em;
+  display: inline-block;
+  line-height: 0;
+  text-indent: 0;
+  text-align: initial;
+  letter-spacing: normal;
+}
+mjx-container[jax='SVG'] > svg {
+  display: inline-block;
+  overflow: visible;
+}
+.typeset-math {
+  white-space: nowrap;
+}

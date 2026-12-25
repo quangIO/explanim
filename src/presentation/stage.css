@@ -1,0 +1,116 @@
+/* Aligned logical coordinates; dimensions and branding belong to the project. */
+.stage-mount {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+.stage {
+  position: absolute;
+  inset: 0;
+}
+.layer {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--stage-width, 1280px);
+  height: var(--stage-height, 720px);
+  transform: translate(-50%, -50%) scale(var(--fit, 1));
+  transform-origin: center;
+}
+.layer-canvas {
+  z-index: 1;
+}
+.layer-svg {
+  z-index: 2;
+  overflow: visible;
+}
+.layer-dom {
+  z-index: 3;
+  pointer-events: none;
+}
+.layer-dom > * {
+  pointer-events: auto;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.deck-controls {
+  position: absolute;
+  z-index: 7;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px clamp(14px, 5vw, 80px) max(12px, env(safe-area-inset-bottom));
+  font: 500 16px/1 var(--sans, system-ui, sans-serif);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted, #bbb);
+}
+.deck-controls button {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+}
+.deck-controls .nav-arrow {
+  border: 1px solid var(--rule-strong, #444);
+  color: var(--ink, white);
+}
+.deck-controls button:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.deck-controls button:enabled:hover {
+  color: var(--accent, #e6b34d);
+  border-color: currentColor;
+}
+.deck-controls button:focus-visible {
+  outline: 2px solid var(--accent, #e6b34d);
+  outline-offset: 2px;
+}
+.deck-count {
+  white-space: nowrap;
+  min-width: 48px;
+  word-spacing: 3px;
+}
+.deck-stops {
+  display: flex;
+  margin-right: auto;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.deck-stops button {
+  width: 36px;
+  border-radius: 0;
+}
+.deck-stops button::before {
+  content: '';
+  width: 85%;
+  height: 3px;
+  background: var(--rule-strong, #444);
+}
+.deck-stops button.visited::before {
+  background: var(--muted, #bbb);
+}
+.deck-stops button[aria-current='step']::before,
+.deck-stops button:hover::before {
+  background: var(--accent, #e6b34d);
+}
+.deck-stops button:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 520px) {
+  .deck-controls {
+    gap: 4px;
+  }
+  .deck-stops button {
+    width: 28px;
+  }
+}

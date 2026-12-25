@@ -1,0 +1,134 @@
+:host {
+  all: initial;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483640;
+  pointer-events: none;
+  color: #edf0f5;
+  font:
+    13px/1.45 system-ui,
+    sans-serif;
+}
+.overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+aside {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  width: 320px;
+  max-height: calc(100% - 28px);
+  overflow: auto;
+  box-sizing: border-box;
+  background: #141821f5;
+  border: 1px solid #414957;
+  border-radius: 10px;
+  box-shadow: 0 12px 48px #0008;
+  padding: 13px;
+  pointer-events: auto;
+}
+header,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 9px;
+}
+header {
+  justify-content: space-between;
+}
+strong {
+  font-weight: 650;
+}
+label {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0;
+}
+label.check {
+  display: flex;
+  align-items: center;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  background: #252c39;
+  border: 1px solid #4a5568;
+  border-radius: 5px;
+  padding: 5px;
+  min-width: 0;
+}
+button {
+  cursor: pointer;
+}
+button:hover {
+  background: #37465c;
+}
+select {
+  width: 100%;
+}
+.actions > * {
+  flex: 1;
+}
+.actions select {
+  width: auto;
+}
+input[type='range'] {
+  width: 100%;
+  padding: 0;
+}
+input[type='checkbox'] {
+  margin: 0 6px 0 0;
+}
+output {
+  display: block;
+  color: #9dd8ff;
+  font-variant-numeric: tabular-nums;
+}
+details {
+  border-top: 1px solid #343c4b;
+  padding: 8px 0;
+}
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.decision {
+  margin: 9px 0;
+  overflow-wrap: anywhere;
+}
+.decision strong,
+.decision span {
+  display: block;
+}
+.decision span,
+.status {
+  color: #b1becf;
+}
+.status {
+  margin: 7px 0 0;
+  overflow-wrap: anywhere;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #ffb0aa;
+  font: 12px/1.4 system-ui;
+}
+svg[data-graph] {
+  width: 100%;
+  height: 52px;
+  background: #0d111a;
+}
+svg[data-graph] path {
+  fill: none;
+  stroke: #72d9af;
+  stroke-width: 1.5;
+}

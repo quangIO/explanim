@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "target": "ES2022",
+    "strict": true,
+    "types": ["vite/client"],
+    "noEmit": true
+  },
+  "include": [
+    "../example",
+    "../dist/index.d.ts",
+    "../dist/math/index.d.ts",
+    "../dist/svg/index.d.ts"
+  ]
+}
