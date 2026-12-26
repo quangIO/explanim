@@ -1,5 +1,6 @@
 import { gsap } from 'gsap';
 import type { ContinuityDecision } from '../diagnostics.js';
+import type { SceneTransitionSpec } from '../types.js';
 import { visualClone, localizeIds } from '../visualSnapshot.js';
 import { playConnectorTransition } from './connectorContinuity.js';
 import { playMorphTransition } from './pathMorph.js';
@@ -111,10 +112,22 @@ export function playSceneTransition(
   svg: SVGSVGElement,
   dom: HTMLElement,
   root: HTMLElement,
-  _direction = 1,
+  direction = 1,
   report?: (decision: ContinuityDecision) => void,
+  spec?: SceneTransitionSpec,
 ): SceneTransition {
-  const incoming = captureScene(svg, dom, snapshot.anchors.size > 0);
+  const kind = typeof spec === 'string' ? spec : (spec?.kind ?? 'auto');
+  const customDuration = typeof spec === 'object' ? spec.duration : undefined;
+  if (kind === 'cut') {
+    return {
+      duration: 0,
+      sample() {},
+      finish() {},
+      finished: Promise.resolve(),
+      playback() {},
+    };
+  }
+  const incoming = captureScene(svg, dom, kind === 'auto' && snapshot.anchors.size > 0);
   const portal = scenePortal(root, 'scene-transition');
   const outgoingContext = document.createElement('div');
   const incomingContext = document.createElement('div');
@@ -191,19 +204,75 @@ export function playSceneTransition(
   timeline = gsap.timeline({ onComplete: finish, paused: true });
   const speed = SPEED;
   const play = (): SceneTransition => {
-    timeline!.timeScale(speed).play(0);
+    const raw = timeline!.duration();
+    const scale =
+      customDuration !== undefined &&
+      Number.isFinite(customDuration) &&
+      customDuration > 0 &&
+      raw > 0
+        ? raw / customDuration
+        : kind === 'auto'
+          ? speed
+          : 1;
+    timeline!.timeScale(scale).play(0);
     return {
-      duration: timeline!.duration() / speed,
+      duration: raw / scale,
       sample(progress) {
         if (!settled) timeline?.pause().progress(progress, false);
       },
       finish,
       finished,
       playback(rate, paused) {
-        timeline?.timeScale(rate * speed).paused(paused);
+        timeline?.timeScale(rate * scale).paused(paused);
       },
     };
   };
+  if (kind !== 'auto') {
+    const dir = direction < 0 ? -1 : 1;
+    if (kind === 'fade') {
+      const dur = TRANSITION_DURATION.fade;
+      timeline.to(outgoingContext, { opacity: 0, duration: dur, ease: 'power1.inOut' }, 0);
+      timeline.fromTo(
+        incomingContext,
+        { opacity: 0 },
+        { opacity: 1, duration: dur, ease: 'power1.inOut' },
+        0,
+      );
+    } else if (kind === 'fade-black') {
+      const half = 0.35;
+      portal.style.background = 'var(--bg, #000)';
+      timeline.to(outgoingContext, { opacity: 0, duration: half, ease: 'power1.in' }, 0);
+      timeline.fromTo(
+        incomingContext,
+        { opacity: 0 },
+        { opacity: 1, duration: half, ease: 'power1.out' },
+        half,
+      );
+    } else if (kind === 'slide') {
+      const dur = 0.55;
+      timeline.to(
+        outgoingContext,
+        { xPercent: -dir * 100, duration: dur, ease: 'power2.inOut' },
+        0,
+      );
+      timeline.fromTo(
+        incomingContext,
+        { xPercent: dir * 100 },
+        { xPercent: 0, duration: dur, ease: 'power2.inOut' },
+        0,
+      );
+    } else if (kind === 'wipe') {
+      const dur = 0.55;
+      const hidden = dir > 0 ? 'inset(0% 100% 0% 0%)' : 'inset(0% 0% 0% 100%)';
+      timeline.fromTo(
+        incomingContext,
+        { clipPath: hidden },
+        { clipPath: 'inset(0% 0% 0% 0%)', duration: dur, ease: 'power2.inOut' },
+        0,
+      );
+    }
+    return play();
+  }
   if (flight) {
     for (const pair of pairs)
       report?.({

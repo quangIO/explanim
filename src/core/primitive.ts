@@ -13,6 +13,7 @@ export abstract class BasePrimitive<Cfg, State extends object> implements Primit
   private proxy!: State;
   private mounted = false;
   private tweens = new Set<gsap.core.Tween>();
+  private stopCamera?: () => void;
 
   mount(ctx: MountCtx, cfg: Cfg): this {
     if (this.mounted) this.destroy();
@@ -25,6 +26,7 @@ export abstract class BasePrimitive<Cfg, State extends object> implements Primit
     try {
       this.build();
       this.render();
+      this.stopCamera = ctx.onCamera?.((cam) => this.project(cam));
     } catch (error) {
       this.destroy();
       throw error;
@@ -112,6 +114,8 @@ export abstract class BasePrimitive<Cfg, State extends object> implements Primit
 
   destroy(): void {
     this.mounted = false;
+    this.stopCamera?.();
+    this.stopCamera = undefined;
     for (const tween of this.tweens) tween.kill();
     this.tweens.clear();
     // Subclasses call super.destroy() before removing their own nodes.

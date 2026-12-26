@@ -34,6 +34,28 @@
   --stroke-base: 1.5;
   --stroke-strong: 2.5;
   --sans: 'Jost', system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Opt-in high-contrast light theme. Every tone meets WCAG AAA (>= 7:1) on --bg and --surface. */
+:root[data-theme='light'],
+[data-theme='light'],
+.theme-light {
+  --bg: #fafafa;
+  --ink: #111318;
+  --muted: #343a47;
+  --faint: #3f4554;
+  --rule: #d5d9e2;
+  --rule-strong: #6e778a;
+  --surface: #ffffff;
+  --surface-deep: #f0f2f6;
+  --accent: #703e00;
+  --cool: #004b85;
+  --danger: #961a10;
+  --good: #095427;
+  --violet: #522296;
+  color: var(--ink);
+  background: var(--bg);
 }
 
 /* A full-page host is opt-in. Embedded decks can inherit their own layout. */
@@ -191,4 +213,101 @@ body:has(> .explanim),
   .story-table
 ) {
   font-variant-numeric: tabular-nums;
+}
+
+.story-label.good {
+  fill: var(--good);
+}
+.story-label.violet {
+  fill: var(--violet);
+}
+:is(.story-box, .story-arrow).good {
+  stroke: var(--good);
+}
+:is(.story-box, .story-arrow).violet {
+  stroke: var(--violet);
+}
+
+/* Syntax-highlighted code block inside the DOM overlay. */
+.story-code {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: calc(var(--stroke-base) * 1px) solid var(--rule-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow: hidden;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.story-code-title {
+  padding: 7px 14px;
+  background: var(--surface-deep);
+  color: var(--muted);
+  font: 500 14px/1.2 var(--sans);
+  letter-spacing: 0.02em;
+}
+.story-code-body {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 0;
+  overflow: hidden;
+}
+.story-code-line {
+  display: flex;
+  align-items: baseline;
+  padding: 0 16px;
+  white-space: pre;
+  transition: none;
+}
+.story-code-line[data-dim='true'] {
+  opacity: var(--code-dim, 0.34);
+}
+.story-code-line[data-diff='added'] {
+  background: color-mix(in srgb, var(--good) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--good);
+}
+.story-code-line[data-diff='removed'] {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+.story-code-line[data-highlight] {
+  background: color-mix(in srgb, var(--highlight) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--highlight);
+}
+.story-code-num {
+  flex-shrink: 0;
+  width: var(--code-gutter, 2.4em);
+  margin-right: 14px;
+  text-align: right;
+  color: var(--faint);
+  user-select: none;
+}
+.story-code-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.story-code .tok-keyword {
+  color: var(--violet);
+  font-weight: 700;
+}
+.story-code .tok-string {
+  color: var(--good);
+}
+.story-code .tok-number {
+  color: var(--accent);
+}
+.story-code .tok-comment {
+  color: var(--faint);
+  font-style: italic;
+}
+.story-code .tok-type {
+  color: var(--cool);
+}
+.story-code .tok-fn {
+  color: var(--accent);
+}
+.story-code .tok-operator {
+  color: var(--muted);
 }

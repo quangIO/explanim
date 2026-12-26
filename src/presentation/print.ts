@@ -12,8 +12,9 @@ export function capturePrintPage(deck: Deck, scene: Scene, step: number): HTMLEl
   page.setAttribute('aria-label', `${scene.title} · beat ${step + 1}`);
   page.dataset.sceneId = scene.id;
   page.dataset.step = String(step);
-  const { svg, dom } = deck.surfaces;
-  for (const layer of [svg, dom]) {
+  const { canvas, svg, dom } = deck.surfaces;
+  const layers = canvas.dataset.canvasActive === 'true' ? [canvas, svg, dom] : [svg, dom];
+  for (const layer of layers) {
     const clone = visualClone(layer);
     localizeIds(clone);
     clone.style.cssText += `;position:absolute;left:0;top:0;transform:none;width:${deck.size.width}px;height:${deck.size.height}px;`;

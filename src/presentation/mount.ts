@@ -15,6 +15,8 @@ export interface MountDeckOptions extends DeckOptions {
   tools?: boolean;
   /** Opt in explicitly, or use ?debug=1 in the Vite development server. */
   debug?: boolean;
+  /** Color scheme applied to the host element and export views. Defaults to `'dark'`. */
+  theme?: 'dark' | 'light';
   onProgress?: (progress: DeckProgress) => void;
 }
 export interface MountedDeck {
@@ -42,6 +44,7 @@ export function mountDeck(
   scenes: readonly Scene[],
   options: MountDeckOptions = {},
 ): MountedDeck {
+  if (options.theme) mount.dataset.theme = options.theme;
   const debug =
     import.meta.env.DEV &&
     presentationView() !== 'preview' &&
@@ -93,6 +96,10 @@ export async function mountPresentation(
   scenes: readonly Scene[],
   { title = document.title, hot, ...options }: PresentationOptions = {},
 ): Promise<MountedDeck | null> {
+  if (options.theme) {
+    mount.dataset.theme = options.theme;
+    document.documentElement.dataset.theme = options.theme;
+  }
   if (presentationView() === 'render') {
     const { mountRenderer } = await import('./render.js');
     mountRenderer(mount, scenes, options.size);

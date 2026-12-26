@@ -40,6 +40,10 @@ export interface MountCtx {
   canvas: HTMLCanvasElement; // shared WebGL/Canvas2D surface
   cam: Camera;
   reduced: boolean; // prefers-reduced-motion
+  /** Subscribe to in-scene camera changes. Returns an unsubscribe callback. */
+  onCamera?: (listener: (cam: Camera) => void) => () => void;
+  /** Apply a partial update to the active camera and notify subscribed layers/primitives. */
+  applyCamera?: (patch?: Partial<Camera>) => void;
 }
 
 /**
@@ -72,10 +76,19 @@ export interface SceneCtx {
   onSubtitles?: (value: Subtitles) => void;
 }
 
+export type SceneTransitionKind = 'auto' | 'cut' | 'fade' | 'fade-black' | 'slide' | 'wipe';
+export type SceneTransitionSpec =
+  | SceneTransitionKind
+  | { readonly kind: SceneTransitionKind; readonly duration?: number };
+
 export interface Scene {
   readonly id: string;
   readonly title: string;
+  /** Optional chapter/section label, reused by MP4 chapter metadata when present. */
+  readonly chapter?: string;
   readonly steps: number; // number of discrete step-stops
+  /** Override the automatic continuity handoff when entering this scene. */
+  readonly transition?: SceneTransitionSpec;
   /** On a forward handoff from this scene, arrive at timeline zero and play
    * to step0. Other navigation renders the completed first presenter stop.
    * `'*'` plays on every arrival at the first stop, including a fresh load. */

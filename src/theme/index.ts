@@ -20,3 +20,29 @@ export const cinema = {
     classes: { chapter: 'story-chapter', title: 'story-heading', caption: 'story-subtitle' },
   },
 } satisfies StoryTheme;
+
+/** Vertical 9:16 layout matching `STAGE_PRESETS.portrait` (720 × 1280). */
+export const portrait = {
+  ...editorial,
+  frame: {
+    layout: { x: 56, width: 608, chapterY: 64, titleY: 96, titleBaseline: 138, captionY: 1120 },
+    classes: editorial.frame.classes,
+    styles: {
+      title: { fontSize: '42px' },
+      caption: { fontSize: '23px', textAlign: 'center' },
+    },
+  },
+} satisfies StoryTheme;
+
+/** Square 1:1 layout matching `STAGE_PRESETS.square` (1080 × 1080). */
+export const square = {
+  ...editorial,
+  frame: {
+    layout: { x: 72, width: 936, chapterY: 56, titleY: 90, titleBaseline: 134, captionY: 964 },
+    classes: editorial.frame.classes,
+    styles: {
+      title: { fontSize: '48px' },
+      caption: { fontSize: '24px' },
+    },
+  },
+} satisfies StoryTheme;

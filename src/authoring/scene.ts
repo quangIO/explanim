@@ -15,14 +15,21 @@
 import type { Rect } from '../core/geom.js';
 import { eases } from '../motion/eases.js';
 import { createCanvas, type Canvas } from './canvas.js';
-import { boundsOf, elementOf, type BoxTarget, type Target } from './handle.js';
+import { boundsOf, elementOf, toneVar, type BoxTarget, type Target, type Tone } from './handle.js';
 import { place, type Placement } from './layout.js';
 import { logRegions, region, type Region } from './region.js';
 import { safeArea, type SceneFrameTheme, type SceneText } from './sceneFrame.js';
 import type { Start } from './sceneMotion.js';
 import { createSlide, type SlideContext, type VideoBeatOptions } from './slide.js';
 import { frameSlide, namedBeats, type SlideText, type StorySlide } from './storySlide.js';
+import {
+  createCodeBlock,
+  type CodeBlock,
+  type CodeBlockOptions,
+  type CodeLineMarks,
+} from './codeBlock.js';
 import { createTable, type TableOptions } from './table.js';
+import { clamp } from './numeric.js';
 
 export interface SceneBeat extends VideoBeatOptions {
   caption?: SceneText;
@@ -52,6 +59,36 @@ type Drawable =
   | { readonly element: SVGGeometryElement }
   | { progress(t: number): void };
 
+export type CameraTarget =
+  | { readonly x?: number; readonly y?: number; readonly zoom?: number; readonly focus?: never }
+  | { readonly focus: BoxTarget; readonly padding?: number; readonly zoom?: number };
+
+export interface SceneCamera {
+  /** Move the camera immediately during setup. */
+  set(target: CameraTarget): void;
+  /** Animate the camera smoothly on the scene timeline. */
+  to(target: CameraTarget, timing?: Timing): void;
+  /** Animate the camera back to `{ x: 0, y: 0, zoom: 1 }`. */
+  reset(timing?: Timing): void;
+}
+
+export interface SceneCodeBlock
+  extends Omit<CodeBlock, 'setFocus' | 'setMarks' | 'setCode' | 'setDiff'> {
+  /** Schedule a line-focus update on the scene timeline. */
+  focus(lines: readonly number[] | null, timing?: Start): void;
+  /** Schedule a line-marks update on the scene timeline. */
+  marks(marks: CodeLineMarks, timing?: Start): void;
+  /** Schedule replacing the snippet on the scene timeline. */
+  update(code: string | readonly string[], marks?: CodeLineMarks, timing?: Start): void;
+  /** Schedule a unified line diff on the scene timeline. */
+  diff(
+    before: string,
+    after: string,
+    marks?: Pick<CodeLineMarks, 'focus' | 'highlight'>,
+    timing?: Start,
+  ): void;
+}
+
 /** Everything a scene draws, places and schedules. The drawing methods come from `Canvas`. */
 export interface SceneBuilder extends Canvas {
   /** The slide underneath: raw layers, GSAP timeline, cancellation and cleanup. */
@@ -62,6 +99,10 @@ export interface SceneBuilder extends Canvas {
   /** Baseline of the frame's title line, when the frame theme supplies one. */
   readonly titleBaseline: number | undefined;
   table(bounds: Rect, options: TableOptions): ReturnType<typeof createTable>;
+  /** Syntax-highlighted multi-line code block with timeline-scheduled focus and diff updates. */
+  code(bounds: Rect, options: CodeBlockOptions): SceneCodeBlock;
+  /** In-scene 2D orthographic camera controlling SVG viewBox and world-anchored DOM layers. */
+  readonly camera: SceneCamera;
   /** Where a node is on the stage right now. */
   bounds(target: BoxTarget): Region;
   place(target: Target, placement: Placement): void;
@@ -74,6 +115,8 @@ export interface SceneBuilder extends Canvas {
   fade(targets: Targets, opacity: number, timing?: Timing): void;
   /** Draw a line or an arrow from its start, or play a ripple once. */
   draw(target: Drawable, timing?: Timing): void;
+  /** Briefly pulse one or more targets in place to draw attention without shifting layout. */
+  indicate(targets: Targets, timing?: Timing & { scale?: number; tone?: Tone }): void;
   /** Any other GSAP tween, on the scene's clock. */
   tween(targets: Targets, vars: gsap.TweenVars & Start): void;
   /** Named numbers that drive a drawing. `render` runs now and on every frame of a `to`. */
@@ -117,6 +160,68 @@ function createBuilder(ctx: SlideContext, theme?: SceneFrameTheme): SceneBuilder
     safe: region(safeArea(stage.size, theme), log),
     titleBaseline: theme?.layout.titleBaseline,
     table: (bounds, options) => ctx.own(createTable(stage, bounds, options)),
+    code(bounds, options) {
+      const block = ctx.own(createCodeBlock(stage, bounds, options));
+      const schedule = (fn: () => void, timing?: Start) => {
+        tl.call(fn, [], motion.start(timing));
+      };
+      return {
+        element: block.element,
+        line: block.line,
+        destroy: block.destroy,
+        focus: (lines, timing) => schedule(() => block.setFocus(lines), timing),
+        marks: (marks, timing) => schedule(() => block.setMarks(marks), timing),
+        update: (code, marks, timing) => schedule(() => block.setCode(code, marks), timing),
+        diff: (before, after, marks, timing) =>
+          schedule(() => block.setDiff(before, after, marks), timing),
+      };
+    },
+    camera: (() => {
+      let model:
+        | ReturnType<typeof motion.model<{ x: number; y: number; zoom: number }>>
+        | undefined;
+      let initial = { x: 0, y: 0, zoom: 1 };
+      const ensure = () => {
+        if (!model) {
+          model = motion.model({ ...initial }, (state) => stage.applyCamera?.(state));
+        }
+        return model;
+      };
+      const resolve = (target: CameraTarget): Partial<{ x: number; y: number; zoom: number }> => {
+        if (target.focus !== undefined) {
+          const box = boundsOf(target.focus, stage.svg);
+          const pad = target.padding ?? 48;
+          const fit = Math.min(
+            (w - 2 * pad) / Math.max(1, box.w),
+            (h - 2 * pad) / Math.max(1, box.h),
+          );
+          return {
+            x: box.x + box.w / 2 - w / 2,
+            y: box.y + box.h / 2 - h / 2,
+            zoom: clamp(target.zoom ?? fit, 0.05, 50),
+          };
+        }
+        return {
+          ...(target.x !== undefined ? { x: target.x } : {}),
+          ...(target.y !== undefined ? { y: target.y } : {}),
+          ...(target.zoom !== undefined ? { zoom: clamp(target.zoom, 0.05, 50) } : {}),
+        };
+      };
+      return {
+        set(target) {
+          const next = resolve(target);
+          initial = { ...initial, ...next };
+          stage.applyCamera?.(initial);
+          if (model) model.to(initial, { duration: 0 });
+        },
+        to(target, { at, delay, duration = 0.8, ease = eases.move } = {}) {
+          ensure().to(resolve(target), { at, delay, duration, ease });
+        },
+        reset(timing) {
+          ensure().to({ x: 0, y: 0, zoom: 1 }, { duration: 0.8, ease: eases.move, ...timing });
+        },
+      };
+    })(),
     bounds: (target) => region(boundsOf(target, stage.svg)),
     place: (target, placement) => place(target, placement, stage.svg),
     sendBehind: (target, other) => elementOf(other).before(elementOf(target)),
@@ -137,6 +242,23 @@ function createBuilder(ctx: SlideContext, theme?: SceneFrameTheme): SceneBuilder
       const onUpdate = () => target.progress(played.t);
       onUpdate();
       tl.to(played, { t: 1, duration: seconds(duration), ease, onUpdate }, motion.start(start));
+    },
+    indicate(
+      targets,
+      { at, delay, duration = 0.28, ease = 'sine.inOut', scale = 1.08, tone } = {},
+    ) {
+      if (reduced) return;
+      const nodes = elements(targets);
+      const vars: gsap.TweenVars = {
+        scale,
+        transformOrigin: '50% 50%',
+        duration: seconds(duration),
+        ease,
+        yoyo: true,
+        repeat: 1,
+      };
+      if (tone && tone !== 'none') vars.filter = `drop-shadow(0 0 10px ${toneVar(tone)})`;
+      tl.to(nodes, vars, motion.start({ at, delay }));
     },
     tween(targets, { at, delay, duration = 0.5, ...vars }) {
       tl.to(

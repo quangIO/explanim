@@ -1,5 +1,5 @@
 import { gsap } from 'gsap';
-import type { Scene, SceneCtx, Subtitles } from '../core/types.js';
+import type { Scene, SceneCtx, SceneTransitionSpec, Subtitles } from '../core/types.js';
 import { addStep } from '../motion/steps.js';
 import { createBeats } from '../motion/beats.js';
 import { SceneError } from '../core/diagnostics.js';
@@ -36,6 +36,8 @@ export interface SlideBeat<Model> extends VideoBeatOptions {
 interface SlideDefinition<Model> extends VideoBeatOptions {
   id: string;
   title: string;
+  chapter?: string;
+  transition?: SceneTransitionSpec;
   notes?: string;
   printTitle?: string;
   /** Continue the previous scene's final state into the opening stop. `from: '*'` plays on
@@ -71,7 +73,7 @@ function composeAction(id: string, beat: string, phase: string, action: () => un
 }
 
 export function createSlide<Model>(options: SlideOptions<Model>): Scene {
-  const { id, title, notes, printTitle, setup, caption, dispose } = options;
+  const { id, title, chapter, transition, notes, printTitle, setup, caption, dispose } = options;
   if (!id.trim() || !title.trim()) throw new Error('A slide needs an identity and title');
   const entry = options.entry && { ...options.entry };
   const beats = options.beats.map((beat, i) => ({ ...beat, id: beat.id ?? `step${i + 1}` }));
@@ -97,6 +99,8 @@ export function createSlide<Model>(options: SlideOptions<Model>): Scene {
   const metadata = {
     id,
     title,
+    chapter,
+    transition,
     printTitle,
     entryFrom: entry?.from,
     steps: names.length,

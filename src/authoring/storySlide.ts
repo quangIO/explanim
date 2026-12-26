@@ -1,6 +1,6 @@
-import type { Scene } from '../core/types.js';
+import type { Scene, SceneTransitionSpec } from '../core/types.js';
 import type { MoveOptions } from '../motion/track.js';
-import { createSceneFrame, type SceneFrameTheme, type SceneText } from './sceneFrame.js';
+import { createSceneFrame, plainText, type SceneFrameTheme, type SceneText } from './sceneFrame.js';
 import { createSlide, type SlideContext, type VideoBeatOptions } from './slide.js';
 
 /** Data-only stops share one composition function. */
@@ -27,6 +27,8 @@ export interface SlideText extends VideoBeatOptions {
   heading?: SceneText | false;
   caption?: SceneText;
   notes?: string;
+  /** Override the automatic continuity handoff when entering this slide. */
+  transition?: SceneTransitionSpec;
 }
 interface Header extends SlideText {
   id: string;
@@ -37,7 +39,7 @@ interface Header extends SlideText {
 export function frameSlide(
   theme: SceneFrameTheme | undefined,
   id: string,
-  { chapter, title, heading = title, caption, notes, hold, subtitles }: SlideText,
+  { chapter, title, heading = title, caption, notes, hold, subtitles, transition }: SlideText,
   beats: readonly { caption?: SceneText }[],
 ) {
   const captioned = caption !== undefined || beats.some((beat) => beat.caption !== undefined);
@@ -46,6 +48,8 @@ export function frameSlide(
   return {
     id,
     title,
+    chapter: chapter !== undefined ? plainText(chapter) : undefined,
+    transition,
     notes,
     hold,
     subtitles,

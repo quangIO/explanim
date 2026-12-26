@@ -86,6 +86,16 @@ export interface TextOptions extends NodeOptions, Placement {
   tracking?: string;
   /** Clear a margin around the glyphs so they read on top of lines. */
   halo?: boolean;
+  /** Wrap long copy onto multiple `<tspan>` lines within this width (in stage units). */
+  maxWidth?: number;
+  /** Line-height multiplier used when `maxWidth` wraps or text contains newlines. Default 1.28. */
+  lineHeight?: number;
+}
+export interface ImageOptions extends NodeOptions {
+  /** How the image scales inside `bounds`. Default `'contain'`. */
+  fit?: 'contain' | 'cover' | 'fill';
+  /** Optional corner radius in stage units. */
+  radius?: number;
 }
 /** How a component sets its own label. */
 export interface LabelStyle {
@@ -154,6 +164,8 @@ export interface Canvas {
   ): NodeHandle<SVGLineElement>;
   path(d: string, options?: PathOptions): PathHandle;
   text(content: string, options?: TextOptions): TextHandle;
+  /** Embed a raster or SVG image inside `bounds`. */
+  image(src: string, bounds: Rect, options?: ImageOptions): NodeHandle<SVGImageElement>;
   brace(x1: number, x2: number, y: number, options?: BraceOptions): Brace;
   /** Connect two nodes, regions or points. The ends stop at borders and dot rims. */
   arrow(from: BoxTarget, to: BoxTarget, options?: ArrowOptions): Arrow;
@@ -320,16 +332,89 @@ export function createCanvas(mount: SVGGraphicsElement, stage: SVGGraphicsElemen
         'letter-spacing': tracking,
         class: halo ? 'story-halo' : undefined,
       });
+      const { maxWidth, lineHeight = 1.28 } = options;
+      const fontSize = size ?? 20;
+      const measureLine = (probe: SVGTextElement, value: string): number => {
+        try {
+          if (typeof probe.getComputedTextLength === 'function') {
+            probe.textContent = value;
+            const len = probe.getComputedTextLength();
+            if (len > 0) return len;
+          }
+        } catch {
+          /* fall through to estimate */
+        }
+        return value.length * fontSize * 0.56;
+      };
+      const wrapLines = (raw: string, limit: number): string[] => {
+        const result: string[] = [];
+        for (const paragraph of raw.replace(/\r\n?/g, '\n').split('\n')) {
+          const words = paragraph.split(/\s+/).filter(Boolean);
+          if (!words.length) {
+            result.push('');
+            continue;
+          }
+          let current = words[0];
+          for (let i = 1; i < words.length; i++) {
+            const candidate = `${current} ${words[i]}`;
+            if (measureLine(element, candidate) <= limit) current = candidate;
+            else {
+              result.push(current);
+              current = words[i];
+            }
+          }
+          result.push(current);
+        }
+        return result;
+      };
+      let lastRaw: string | undefined;
       const text = Object.assign(handle(element), {
         set(next: string) {
-          if (element.textContent !== next) element.textContent = next;
+          if (lastRaw === next) return text;
+          lastRaw = next;
+          if (maxWidth && maxWidth > 0) {
+            const anchorX = element.getAttribute('x') ?? String(round(options.x ?? 0));
+            const wrapped = wrapLines(next, maxWidth);
+            element.replaceChildren(
+              ...wrapped.map((line, i) => {
+                const tspan = draw('tspan', {
+                  x: anchorX,
+                  dy: i === 0 ? undefined : round(fontSize * lineHeight),
+                });
+                tspan.textContent = line || ' ';
+                return tspan;
+              }),
+            );
+          } else {
+            element.textContent = next;
+          }
           return text;
         },
       });
       add(element, options);
       text.set(content);
-      if (placed) place(element, options, stage);
+      if (placed) {
+        place(element, options, stage);
+        if (maxWidth && maxWidth > 0) {
+          const anchorX = element.getAttribute('x') ?? '0';
+          for (const tspan of element.querySelectorAll('tspan')) tspan.setAttribute('x', anchorX);
+        }
+      }
       return text;
+    },
+    image(href, { x, y, w, h }, options = {}) {
+      const { fit = 'contain', radius } = options;
+      const aspect = fit === 'cover' ? 'xMidYMid slice' : fit === 'fill' ? 'none' : 'xMidYMid meet';
+      const element = draw('image', {
+        href,
+        x: round(x),
+        y: round(y),
+        width: round(Math.max(0, w)),
+        height: round(Math.max(0, h)),
+        preserveAspectRatio: aspect,
+      });
+      if (radius && radius > 0) element.style.clipPath = `inset(0 round ${round(radius)}px)`;
+      return handle(add(element, options));
     },
     brace(x1, x2, y, options = {}) {
       const {

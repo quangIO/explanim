@@ -124,7 +124,9 @@ A move named `start` plays whenever the audience arrives at the slide. Every oth
 | `strip`                                           | Cells that share borders and stay packed while `update` changes their size                         |
 | `track`                                           | A number line (`mark`, `tick`, `span`). Pass `labelCarry` to carry its name                        |
 | `plot`                                            | Two scales with axes (`title`, `note`, `labelCarry`). `bar`, `band` and windowed `step` (`.slice`) |
+| `image`                                           | Embeds a raster or SVG image with `fit` (`'contain'`, `'cover'`, `'fill'`) and optional `radius`   |
 | `table`                                           | HTML rows that wrap their text. `row(id)` can be the end of an arrow                               |
+| `code`                                            | Syntax-highlighted code block with line numbers, timeline `focus`, `update`, and `diff` helpers    |
 
 Groups have the same methods, so a component is a function that takes a group. Handles repaint with `tone`, move with `at` and take any SVG attribute through `attr`.
 
@@ -134,11 +136,15 @@ Groups have the same methods, so a component is a function that takes a group. H
 
 `s.safe` is the area the frame leaves free, `s.stage` the whole stage and `s.titleBaseline` the baseline of the frame's title line (for aligning `fixed: true` corner labels beside the heading). Divide a region with `cols` and `rows`, mixing stage units and `'1fr'` shares, then refine it with `pad`, `align` and `shift`. `lerpRegion(from, to, t)` interpolates between two rectangles. Shared spacing constants `GUTTER`, `BELOW_AXIS`, `SMALL` and `linesAway` match the metrics used by `track` and `plot`. A region is a plain rectangle with `left`, `right`, `top`, `bottom`, `cx` and `cy`, ready for any drawing method or raw SVG. `region(rect)` makes one from your own numbers.
 
-`s.row` and `s.col` stack finished parts by their measured size. `s.place(note, { above: dot, gap: 8 })` puts one part next to another. The sides are `above`, `below`, `leftOf`, `rightOf` and `in`. `text` takes the same options directly.
+`s.row` and `s.col` stack finished parts by their measured size. `s.place(note, { above: dot, gap: 8 })` puts one part next to another. The sides are `above`, `below`, `leftOf`, `rightOf` and `in`. `text` takes the same options directly, plus `maxWidth` and `lineHeight` for automatic `<tspan>` wrapping.
 
 ### Motion
 
 `show`, `hide`, `fade`, `draw` and `tween` run in sequence. Start them together inside `s.parallel(() => { … })`, or a moment apart with `s.stagger(0.1, items, (item) => s.show(item))`. Each accepts `duration`, `ease`, `delay` and a GSAP position as `at`. A part whose first command is `show` stays hidden until then. `draw` traces a line or an arrow from its start and plays a ripple once.
+
+Use `s.indicate(target, { scale, tone })` for a brief attention pulse without shifting layout. Use `s.camera.set(...)`, `s.camera.to({ x, y, zoom })` (or `{ focus: target, padding }`), and `s.camera.reset()` to pan and zoom the SVG viewBox and world-anchored DOM layers (and invoke `Primitive.project(cam)` on mounted primitives). Set `transition` on a scene (`'auto'`, `'cut'`, `'fade'`, `'fade-black'`, `'slide'`, `'wipe'`, or `{ kind, duration }`) to override the automatic handoff.
+
+For vertical or square videos, import `STAGE_PRESETS`, `portrait`, `square`, `portraitScene`, or `squareScene` from `explanim` and pass `size: STAGE_PRESETS.portrait` (or `.square`) to `present` or `mountDeck`.
 
 Use `s.state` for anything computed. It draws the opening values at once and again on every frame of a `to`, so related parts cannot drift apart.
 
@@ -269,7 +275,7 @@ console.log(formatAudit(await auditDeck()));
 
 ### Align recorded narration
 
-Import `parseScript`, `planNarration`, `findSpeechOverlaps`, `formatTimingModule` and `narrationSubtitles` from `explanim/narration` to align `scene/beat = Some [cue]text.` scripts against measured pause intervals and `measureVideoTiming` output without coupling the deck to a specific TTS backend.
+Import `parseScript`, `planNarration`, `findSpeechOverlaps`, `formatTimingModule` and `narrationSubtitles` from `explanim/narration` to align `scene/beat = Some [cue]text.` scripts against measured pause intervals and `measureVideoTiming` output without coupling the deck to a specific TTS backend. Use `probeAudioDuration`, `detectSilences`, and `measureClip` to inspect recorded takes via FFmpeg, `importWordAlignment` and `cueTimesFromWords` to read Whisper-style word-level JSON timestamps, and `assembleNarration` to place clips on exact timestamps with an optional looped music bed and EBU R128 `loudnorm`.
 
 ### Extras and icons
 

@@ -38,13 +38,16 @@ export interface TableOptions {
   caption?: string;
   note?: string;
   noteTone?: Tone;
+  /** Keep fixed to the viewport when the in-scene camera moves. Defaults to false. */
+  fixed?: boolean;
 }
 
 /** An HTML table whose rows share single borders. Text wraps and rows grow like any CSS grid. */
 export function createTable(stage: MountCtx, { x, y, w }: Rect, options: TableOptions) {
-  const { rows, cols, rowHeight, caption, note, noteTone = 'muted' } = options;
+  const { rows, cols, rowHeight, caption, note, noteTone = 'muted', fixed = false } = options;
   const element = h('div', { class: 'story-table' });
   Object.assign(element.style, { left: `${x}px`, top: `${y}px`, width: `${w}px` });
+  if (!fixed) element.dataset.camera = 'world';
   if (caption !== undefined) element.append(h('div', { class: 'story-table-caption' }, caption));
 
   const body = h('div', { class: 'story-table-rows' });

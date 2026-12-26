@@ -354,26 +354,31 @@ export class Deck {
           this.stageMount,
           Math.sign(sceneIdx - previousScene),
           decisions ? (decision) => decisions.push(decision) : undefined,
+          this.scenes[sceneIdx].transition,
         ),
       );
-      this.sceneTransition = transition;
-      this.sceneEntryPending = playEntry;
-      if (this.playbackRate !== 1 || this.playbackPaused)
-        transition.playback(this.playbackRate, this.playbackPaused);
       if (decisions)
         this.options.onTransition?.({
           from: this.scenes[previousScene].id,
           to: this.scenes[sceneIdx].id,
           decisions,
         });
-      this.stageMount.dataset.transitioning = 'true';
-      transition.finished.then(() => {
-        if (this.sceneTransition !== transition) return;
-        this.sceneTransition = null;
-        this.sceneEntryPending = false;
+      if (transition.duration <= 0) {
         if (playEntry) this.seekToStep(true);
-        else this.stageMount.dataset.transitioning = 'false';
-      });
+      } else {
+        this.sceneTransition = transition;
+        this.sceneEntryPending = playEntry;
+        if (this.playbackRate !== 1 || this.playbackPaused)
+          transition.playback(this.playbackRate, this.playbackPaused);
+        this.stageMount.dataset.transitioning = 'true';
+        transition.finished.then(() => {
+          if (this.sceneTransition !== transition) return;
+          this.sceneTransition = null;
+          this.sceneEntryPending = false;
+          if (playEntry) this.seekToStep(true);
+          else this.stageMount.dataset.transitioning = 'false';
+        });
+      }
     } else if (playEntry) this.seekToStep(true);
     this.releaseSceneHold();
     const pending = this.pendingActivation;
