@@ -37,7 +37,7 @@ export interface DeckStop {
 
 /** The page shows a frame for `copies` output frames, or something happened between frames. */
 export type PlayEvent =
-  | { copies: number }
+  | { copies: number; unchanged?: true }
   | { cue: SubtitleChange }
   | { transition: TransitionReport }
   | { stop: DeckStop };
@@ -45,6 +45,7 @@ export type PlayEvent =
 export interface OpenDeck {
   page: Page;
   size: StageSize;
+  scenes: readonly string[];
   /** Advance the deck one frame at a time. The page holds still between events. */
   play(timing: RenderTiming): AsyncGenerator<PlayEvent, void>;
 }
@@ -97,6 +98,11 @@ async function open(page: Page, url: URL): Promise<OpenDeck> {
           const copies = value === 'auto' ? automaticCopies(cue, frame, timing.fps) : value;
           frame += copies;
           yield { copies };
+        } else if ('repeat' in value) {
+          const copies =
+            value.repeat === 'auto' ? automaticCopies(cue, frame, timing.fps) : value.repeat;
+          frame += copies;
+          yield { copies, unchanged: true };
         } else if ('subtitles' in value) {
           cue = subtitleChange(frame, value.subtitles);
           yield { cue };
@@ -114,27 +120,42 @@ async function open(page: Page, url: URL): Promise<OpenDeck> {
       await stream.evaluate((source) => source.return()).catch(() => {});
     }
   }
-  return { page, size: await renderer.evaluate((r) => r.size), play };
+  const meta = await renderer.evaluate((r) => ({ size: r.size, scenes: r.scenes }));
+  return { page, ...meta, play };
 }
 
-/** Open the export view in headless Chrome, then release the browser and any server it needed. */
-export async function withDeck<T>(
+/** Ensure a presentation URL is serving (starting a single shared loopback Vite server if needed). */
+export async function withServer<T>(
   { url, root }: DeckSource,
-  work: (deck: OpenDeck) => Promise<T>,
+  work: (address: string) => Promise<T>,
 ): Promise<T> {
   const server = url ? undefined : await localServer(root);
   try {
     await server?.listen();
     const address = url ?? server?.resolvedUrls?.local[0];
     if (!address) throw new Error('No local Vite address available');
-    const browser = await launchBrowser();
-    try {
-      const page = await browser.newPage({ reducedMotion: 'no-preference' });
-      return await work(await open(page, new URL(address)));
-    } finally {
-      await browser.close();
-    }
+    return await work(address);
   } finally {
     await server?.close();
   }
+}
+
+/** Open the export view in its own headless Chrome process, then release it. */
+export async function openDeck<T>(
+  address: string,
+  work: (deck: OpenDeck) => Promise<T>,
+  viewport?: StageSize,
+): Promise<T> {
+  const browser = await launchBrowser();
+  try {
+    const page = await browser.newPage({ reducedMotion: 'no-preference', viewport });
+    return await work(await open(page, new URL(address)));
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Open the export view in headless Chrome, then release the browser and any server it needed. */
+export function withDeck<T>(source: DeckSource, work: (deck: OpenDeck) => Promise<T>): Promise<T> {
+  return withServer(source, (address) => openDeck(address, work));
 }

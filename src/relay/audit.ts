@@ -76,10 +76,12 @@ export async function auditDeck({ url, root, scene }: AuditOptions = {}): Promis
     for await (const event of play({ scene, fps: FPS, transitions: true })) {
       if ('transition' in event) report.handoffs.push(...inspectHandoff(event.transition));
       else if ('copies' in event) {
-        const png = (await page.screenshot({ type: 'png' })).toString('base64');
-        const change = await lens.evaluate((module, png) => module.changeSince(png), png);
-        const { issues } = await inspect({ moving: true });
-        samples.push({ at: (frame + 1) / FPS, change, issues });
+        if (!event.unchanged) {
+          const png = (await page.screenshot({ type: 'png' })).toString('base64');
+          const change = await lens.evaluate((module, png) => module.changeSince(png), png);
+          const { issues } = await inspect({ moving: true });
+          samples.push({ at: (frame + 1) / FPS, change, issues });
+        }
         frame += event.copies;
       } else if ('stop' in event) {
         const { stop } = event;

@@ -205,6 +205,13 @@ export function playZoom({
   const fit = screen.width / width;
   const still = { x: (aim.x - screen.left) / fit, y: (aim.y - screen.top) / fit };
   const ease = gsap.parseEase('sine.inOut');
+  let lastWords = -1;
+  const setView = (target: SVGSVGElement, factor: number) => {
+    const part = 1 / factor;
+    const rect = [still.x * (1 - part), still.y * (1 - part), width * part, height * part];
+    target.setAttribute('viewBox', rect.join(' '));
+  };
+  const outer = 100_000;
 
   const draw = (t: number) => {
     const depth = ease(t);
@@ -214,17 +221,23 @@ export function playZoom({
       x: aim.x + (p.x - aim.x) * scales[i],
       y: aim.y + (p.y - aim.y) * scales[i],
     });
-    views.forEach((view, i) => {
-      const part = 1 / scales[i];
-      const box = [still.x * (1 - part), still.y * (1 - part), width * part, height * part];
-      view.setAttribute('viewBox', box.join(' '));
-    });
-    for (const [point, r] of points) point.setAttribute('r', String(r / scales[0]));
+    const swap = ramp(t, 0.45, 0.65);
+    const wideOpacity = 1 - ramp(t, 0.7, 1);
+
+    // Avoid invalidating and rasterizing whichever layer is completely invisible on this frame.
+    if (wideOpacity > 0) {
+      setView(views[0], scales[0]);
+      for (const [point, r] of points) point.setAttribute('r', String(r / scales[0]));
+    }
+    if (swap > 0) setView(views[1], scales[1]);
 
     // Words and arrows leave first. Then the frame trims itself to the shape of its new place, and
     // inside it one scene gives way to the other.
     const words = 1 - ramp(t, 0, 0.2);
-    for (const [label, opacity] of labels) label.style.opacity = String(opacity * words);
+    if (words !== lastWords) {
+      for (const [label, opacity] of labels) label.style.opacity = String(opacity * words);
+      lastWords = words;
+    }
     scenes[0].style.opacity = String(words);
     scenes[1].style.opacity = String(ramp(t, 0.75, 1));
 
@@ -242,24 +255,50 @@ export function playZoom({
     };
     const dress = paint(ramp(t, 0.6, 1));
     assign(outline, { ...dress, ...box, fill: 'none' });
-    const unit = home.width / a.width;
-    assign(panel, {
-      x: home.x + (box.x - a.x) * unit,
-      y: home.y + (box.y - a.y) * unit,
-      width: box.width * unit,
-      height: box.height * unit,
-      rx: Number(dress.rx) * unit,
-      ry: Number(dress.ry) * unit,
-    });
+    if (wideOpacity > 0) {
+      const unit = home.width / a.width;
+      assign(panel, {
+        x: home.x + (box.x - a.x) * unit,
+        y: home.y + (box.y - a.y) * unit,
+        width: box.width * unit,
+        height: box.height * unit,
+        rx: Number(dress.rx) * unit,
+        ry: Number(dress.ry) * unit,
+      });
+    }
 
-    const swap = ramp(t, 0.45, 0.65);
-    // Around the frame the wide drawing stays whole, beyond the edges of the stage too.
-    wide.style.mask =
-      `linear-gradient(rgb(0 0 0 / ${swap}) 0 0) ${box.x - screen.left}px ${box.y - screen.top}px / ` +
-      `${box.width}px ${box.height}px no-repeat, linear-gradient(#000 0 0)`;
-    wide.style.maskComposite = 'exclude';
-    wide.style.maskClip = 'no-clip';
-    wide.style.opacity = String(1 - ramp(t, 0.7, 1));
+    // Only allocate a composited alpha mask during the brief (0, 1) interior crossfade; use no
+    // mask before it opens and a geometric even-odd clip cutout once fully transparent.
+    if (wideOpacity <= 0) {
+      wide.style.visibility = 'hidden';
+      wide.style.mask = '';
+      wide.style.clipPath = '';
+    } else if (swap <= 0) {
+      wide.style.visibility = '';
+      wide.style.mask = '';
+      wide.style.clipPath = '';
+    } else if (swap >= 1) {
+      const l = box.x - screen.left;
+      const top = box.y - screen.top;
+      const r = l + box.width;
+      const bottom = top + box.height;
+      wide.style.visibility = '';
+      wide.style.mask = '';
+      wide.style.clipPath =
+        `polygon(evenodd, -${outer}px -${outer}px, ${outer}px -${outer}px, ` +
+        `${outer}px ${outer}px, -${outer}px ${outer}px, -${outer}px -${outer}px, ` +
+        `${l}px ${top}px, ${r}px ${top}px, ${r}px ${bottom}px, ${l}px ${bottom}px, ${l}px ${top}px)`;
+    } else {
+      wide.style.visibility = '';
+      wide.style.clipPath = '';
+      wide.style.mask =
+        `linear-gradient(rgb(0 0 0 / ${swap}) 0 0) ${box.x - screen.left}px ${box.y - screen.top}px / ` +
+        `${box.width}px ${box.height}px no-repeat, linear-gradient(#000 0 0)`;
+      wide.style.maskComposite = 'exclude';
+      wide.style.maskClip = 'no-clip';
+    }
+    wide.style.opacity = String(wideOpacity);
+    close.style.visibility = swap > 0 ? '' : 'hidden';
     close.style.opacity = String(swap);
 
     // A mark inside keeps its size in the wide scene and grows with the close one. Any other goes
