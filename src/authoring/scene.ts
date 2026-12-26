@@ -142,15 +142,17 @@ function createBuilder(ctx: SlideContext, theme?: SceneFrameTheme): SceneBuilder
     opacity: (own: number) => number,
     { duration = 0.45, ease = eases.move, ...start }: Timing = {},
   ) => {
-    const at = motion.start(start);
-    for (const element of elements(targets)) {
+    const nodes = elements(targets);
+    if (!nodes.length) return;
+    const at = motion.start(start) ?? tl.duration();
+    nodes.forEach((element, index) => {
       if (!drawn.has(element)) drawn.set(element, Number(element.style.opacity || 1) || 1);
       tl.to(
         element,
         { opacity: opacity(drawn.get(element)!), duration: seconds(duration), ease },
-        at,
+        index === 0 ? at : '<',
       );
-    }
+    });
   };
 
   return {
@@ -177,15 +179,11 @@ function createBuilder(ctx: SlideContext, theme?: SceneFrameTheme): SceneBuilder
       };
     },
     camera: (() => {
-      let model:
-        | ReturnType<typeof motion.model<{ x: number; y: number; zoom: number }>>
-        | undefined;
-      let initial = { x: 0, y: 0, zoom: 1 };
-      const ensure = () => {
-        if (!model) {
-          model = motion.model({ ...initial }, (state) => stage.applyCamera?.(state));
-        }
-        return model;
+      let current = { x: 0, y: 0, zoom: 1 };
+      let animated = false;
+      const applyState = (state: { x: number; y: number; zoom: number }) => {
+        current = state;
+        stage.applyCamera?.(current);
       };
       const resolve = (target: CameraTarget): Partial<{ x: number; y: number; zoom: number }> => {
         if (target.focus !== undefined) {
@@ -207,18 +205,55 @@ function createBuilder(ctx: SlideContext, theme?: SceneFrameTheme): SceneBuilder
           ...(target.zoom !== undefined ? { zoom: clamp(target.zoom, 0.05, 50) } : {}),
         };
       };
+      const to: SceneCamera['to'] = (
+        target,
+        { at, delay, duration = 0.8, ease = eases.move } = {},
+      ) => {
+        animated = true;
+        const proxy = { t: 0 };
+        let captured = false;
+        let from = { ...current };
+        let end = { ...current };
+        const latch = () => {
+          if (captured) return;
+          captured = true;
+          from = { ...current };
+          end = { ...current, ...resolve(target) };
+        };
+        const render = () => {
+          if (!captured) latch();
+          const t = proxy.t;
+          applyState({
+            x: from.x + (end.x - from.x) * t,
+            y: from.y + (end.y - from.y) * t,
+            zoom: from.zoom + (end.zoom - from.zoom) * t,
+          });
+        };
+        tl.to(
+          proxy,
+          {
+            t: 1,
+            duration: seconds(duration),
+            ease,
+            immediateRender: false,
+            onStart: latch,
+            onUpdate: render,
+            onComplete: render,
+          },
+          motion.start({ at, delay }),
+        );
+      };
       return {
         set(target) {
-          const next = resolve(target);
-          initial = { ...initial, ...next };
-          stage.applyCamera?.(initial);
-          if (model) model.to(initial, { duration: 0 });
+          if (animated || tl.duration() > 0) {
+            tl.call(() => applyState({ ...current, ...resolve(target) }), [], tl.duration());
+            return;
+          }
+          applyState({ ...current, ...resolve(target) });
         },
-        to(target, { at, delay, duration = 0.8, ease = eases.move } = {}) {
-          ensure().to(resolve(target), { at, delay, duration, ease });
-        },
+        to,
         reset(timing) {
-          ensure().to({ x: 0, y: 0, zoom: 1 }, { duration: 0.8, ease: eases.move, ...timing });
+          to({ x: 0, y: 0, zoom: 1 }, timing);
         },
       };
     })(),

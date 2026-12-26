@@ -70,13 +70,28 @@ export async function auditDeck({ url, root, scene }: AuditOptions = {}): Promis
         options,
       );
 
+    const roundBox = (box?: AuditIssue['box']) =>
+      box && [Math.round(box.x), Math.round(box.y), Math.round(box.w), Math.round(box.h)];
+    const issueKey = (found: AuditIssue) =>
+      JSON.stringify([found.rule, found.message, roundBox(found.box), roundBox(found.otherBox)]);
     const report: DeckAudit = { stops: [], handoffs: [] };
     let samples: { at: number; change: number; issues: AuditIssue[] }[] = [];
     let frame = 0;
+    let resetAfterTransition = false;
     for await (const event of play({ scene, fps: FPS, transitions: true })) {
-      if ('transition' in event) report.handoffs.push(...inspectHandoff(event.transition));
-      else if ('copies' in event) {
+      if ('transition' in event) {
+        report.handoffs.push(...inspectHandoff(event.transition));
+        await lens.evaluate((module) => module.resetChange());
+        resetAfterTransition = true;
+      } else if ('copies' in event) {
         if (!event.unchanged) {
+          if (resetAfterTransition) {
+            const live = await page.evaluate(() => !document.querySelector('.scene-transition'));
+            if (live) {
+              await lens.evaluate((module) => module.resetChange());
+              resetAfterTransition = false;
+            }
+          }
           const png = (await page.screenshot({ type: 'png' })).toString('base64');
           const change = await lens.evaluate((module, png) => module.changeSince(png), png);
           const { issues } = await inspect({ moving: true });
@@ -89,7 +104,24 @@ export async function auditDeck({ url, root, scene }: AuditOptions = {}): Promis
         // Samples from the handoff into this scene belong to neither stop.
         const moves = samples.filter(({ at }) => at > stop.startSec);
         const motion = Math.max(0, ...moves.map(({ change }) => change));
-        const issues = [...settled.issues, ...moves.flatMap((move) => move.issues)];
+        const distinct = new Map<string, AuditIssue>();
+        const seenMessages = new Set<string>();
+        for (const found of settled.issues) {
+          distinct.set(issueKey(found), found);
+          seenMessages.add(`${found.rule}\0${found.message}`);
+        }
+        for (const move of moves) {
+          const frameSeen = new Set<string>();
+          for (const found of move.issues) {
+            const messageKey = `${found.rule}\0${found.message}`;
+            if (seenMessages.has(messageKey)) continue;
+            const key = issueKey(found);
+            if (!distinct.has(key)) distinct.set(key, found);
+            frameSeen.add(messageKey);
+          }
+          for (const messageKey of frameSeen) seenMessages.add(messageKey);
+        }
+        const issues = [...distinct.values()];
         if (stop.motionSec >= 1 && motion < STILL)
           issues.push(
             issue('still-motion', `Nothing visible moves for ${stop.motionSec.toFixed(1)} s`),
@@ -98,8 +130,7 @@ export async function auditDeck({ url, root, scene }: AuditOptions = {}): Promis
           issues.push(
             issue('busy-motion', `${Math.round(motion * 100)}% of the stage changes at once`),
           );
-        const distinct = new Map(issues.map((found) => [found.message, found]));
-        report.stops.push({ ...stop, ...settled, motion, issues: [...distinct.values()] });
+        report.stops.push({ ...stop, ...settled, motion, issues });
         samples = [];
       }
     }

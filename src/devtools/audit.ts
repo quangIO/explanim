@@ -675,6 +675,10 @@ export function inspectStage(
 }
 
 let previous: Uint8ClampedArray | undefined;
+/** Forget the previous frame so the next sample establishes a fresh motion baseline. */
+export function resetChange(): void {
+  previous = undefined;
+}
 /** Share of the stage repainted since the last screenshot, 0..1. */
 export async function changeSince(png: string): Promise<number> {
   const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0));

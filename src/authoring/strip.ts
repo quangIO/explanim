@@ -54,6 +54,8 @@ interface Slot {
   outline: RectHandle;
   label: TextHandle;
   seam?: NodeHandle<SVGLineElement>;
+  anchor?: RectHandle;
+  note?: TextHandle;
 }
 
 /** Contiguous cells that share single borders. Fills, seams, the frame, outlines and labels are
@@ -121,23 +123,25 @@ export function createStrip<Key extends string>(
         .tone(labelTone)
         .attr('font-weight', labelWeight)
         .attr('x', left + width / 2);
+      slot.anchor?.set({ x: left, w: width });
+      slot.note?.attr('x', left + width / 2);
       left += width;
     }
     frame.set({ w: left - x });
   };
-  update({});
 
   for (const [key, { note, tone, labelTone, carry }] of specs) {
-    const box = cell(key);
-    if (carry) group.rect(box, { fill: 'none', carry });
+    const slot = slotOf(key);
+    if (carry) slot.anchor = group.rect(none, { fill: 'none', carry });
     if (note !== undefined)
-      group.text(note, {
-        x: box.cx,
-        y: box.bottom + linesAway([SMALL], 14)[0],
+      slot.note = group.text(note, {
+        x,
+        y: y + h + linesAway([SMALL], 14)[0],
         size: SMALL,
         tone: labelTone ?? tone ?? 'faint',
         anchor: 'middle',
       });
   }
+  update({});
   return Object.assign(group, { cell, update });
 }
