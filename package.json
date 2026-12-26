@@ -16,6 +16,9 @@
   "engines": {
     "node": ">=22.14"
   },
+  "bin": {
+    "explanim": "./dist/relay/cli.js"
+  },
   "files": [
     "dist",
     "docs",

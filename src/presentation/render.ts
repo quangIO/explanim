@@ -1,7 +1,7 @@
 import { gsap } from 'gsap';
 import { Stage } from '../core/stage.js';
 import { resolveStageSize, type StageSize } from '../core/size.js';
-import type { Scene, Subtitles } from '../core/types.js';
+import type { Scene, SceneTransitionKind, Subtitles } from '../core/types.js';
 import type { ContinuityDecision, TransitionReport } from '../core/diagnostics.js';
 import { captureScene, type SceneSnapshot } from '../core/transition/snapshot.js';
 import { playSceneTransition } from '../core/transition/play.js';
@@ -11,9 +11,17 @@ export interface RenderTiming {
   scene?: string;
   /** When rendering a single `scene`, also capture the transition arriving from the prior scene. */
   leadIn?: boolean;
+  /** Explicit preceding scene ID when rendering a filtered or reordered subset. */
+  priorScene?: string;
   fps: number;
   hold?: number;
   transitions: boolean;
+}
+
+export interface SceneCatalogEntry {
+  readonly id: string;
+  readonly title: string;
+  readonly chapter?: string;
 }
 
 interface BeatRef {
@@ -35,7 +43,10 @@ export type RenderEvent =
 export interface Renderer {
   size: StageSize;
   scenes: readonly string[];
+  catalog: readonly SceneCatalogEntry[];
   frames(timing: RenderTiming): AsyncGenerator<RenderEvent, void>;
+  /** Compute a SHA-256 content digest for `timing` without taking screenshots. */
+  digest(timing: RenderTiming): Promise<string | null>;
 }
 
 export type RenderWindow = Window & { __explanimRender?: Renderer };
@@ -69,6 +80,9 @@ export function activeRanges(timeline: gsap.core.Timeline): ActiveRange[] {
 export const hasActivity = (ranges: readonly ActiveRange[], prev: number, next: number): boolean =>
   ranges.some(([start, end]) => next >= start - EPS && prev < end + EPS);
 
+const transitionKind = (scene: Scene): SceneTransitionKind =>
+  typeof scene.transition === 'string' ? scene.transition : (scene.transition?.kind ?? 'auto');
+
 function* sample(
   seconds: number,
   hold: number | undefined,
@@ -101,6 +115,114 @@ async function ready(root: HTMLElement) {
   await document.fonts.ready;
 }
 
+async function mountExportVideo(dom: HTMLElement, src: string, start: number) {
+  const video = document.createElement('video');
+  video.src = src;
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.crossOrigin = 'anonymous';
+  video.style.cssText =
+    'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:var(--bg,#000);';
+  dom.append(video);
+  await new Promise<void>((resolve, reject) => {
+    if (video.readyState >= 1) {
+      resolve();
+      return;
+    }
+    const done = () => {
+      cleanup();
+      resolve();
+    };
+    const fail = () => {
+      cleanup();
+      reject(new Error(`Could not load video source: ${src}`));
+    };
+    const cleanup = () => {
+      video.removeEventListener('loadedmetadata', done);
+      video.removeEventListener('error', fail);
+    };
+    video.addEventListener('loadedmetadata', done, { once: true });
+    video.addEventListener('error', fail, { once: true });
+  });
+  await seekVideo(video, start);
+  return video;
+}
+
+async function seekVideo(video: HTMLVideoElement, time: number): Promise<void> {
+  const clamped = Number.isFinite(video.duration)
+    ? Math.max(0, Math.min(video.duration, time))
+    : Math.max(0, time);
+  if (Math.abs(video.currentTime - clamped) < 1e-4 && video.readyState >= 2) return;
+  await new Promise<void>((resolve, reject) => {
+    const done = () => {
+      cleanup();
+      resolve();
+    };
+    const fail = () => {
+      cleanup();
+      reject(new Error(`Failed to seek video to ${clamped.toFixed(3)}s`));
+    };
+    const cleanup = () => {
+      video.removeEventListener('seeked', done);
+      video.removeEventListener('error', fail);
+    };
+    video.addEventListener('seeked', done, { once: true });
+    video.addEventListener('error', fail, { once: true });
+    video.currentTime = clamped;
+  });
+}
+
+function collectStyles(): string {
+  const parts: string[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    try {
+      for (const rule of Array.from(sheet.cssRules)) parts.push(rule.cssText);
+    } catch {
+      if (sheet.href) parts.push(`@import "${sheet.href}";`);
+    }
+  }
+  return parts.join('\n');
+}
+
+function snapshotCanvasState(root: HTMLElement): string {
+  const canvases = root.querySelectorAll<HTMLCanvasElement>('canvas[data-canvas-active="true"]');
+  if (!canvases.length) return '';
+  const parts: string[] = [];
+  for (const canvas of canvases) {
+    try {
+      parts.push(`${canvas.width}x${canvas.height}:${canvas.toDataURL('image/png')}`);
+    } catch {
+      parts.push(`${canvas.width}x${canvas.height}:tainted`);
+    }
+  }
+  return parts.join('|');
+}
+
+const toHex = (buffer: ArrayBuffer) =>
+  Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
+
+async function sha256Hex(chunks: readonly string[]): Promise<string> {
+  const encoder = new TextEncoder();
+  const encoded = chunks.map((chunk) => encoder.encode(chunk));
+  const total = encoded.reduce((sum, item) => sum + item.byteLength, 0);
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const item of encoded) {
+    merged.set(item, offset);
+    offset += item.byteLength;
+  }
+  return toHex(await crypto.subtle.digest('SHA-256', merged));
+}
+
+function assertExportableVideo(scene: Scene): void {
+  if (scene.video && scene.video.source.type !== 'file') {
+    throw new Error(
+      `Cannot export embedded ${scene.video.source.type} video in ${scene.id}. Use a local file video source ({ type: 'file', src }) instead.`,
+    );
+  }
+}
+
 /** Only loaded for ?view=render. Each scene builds once, then advances strictly forward. */
 export function mountRenderer(
   host: HTMLElement,
@@ -109,10 +231,14 @@ export function mountRenderer(
 ) {
   const dimensions = resolveStageSize(size);
   const root = host.querySelector<HTMLElement>('.stage-mount') ?? host;
+  const catalog: readonly SceneCatalogEntry[] = Object.freeze(
+    scenes.map((scene) => ({ id: scene.id, title: scene.title, chapter: scene.chapter })),
+  );
 
   async function* frames({
     scene: id,
     leadIn = false,
+    priorScene,
     fps,
     hold,
     transitions,
@@ -121,12 +247,20 @@ export function mountRenderer(
       throw new Error('Video scene identities must be unique');
     const selected = id === undefined ? scenes : scenes.filter((scene) => scene.id === id);
     if (!selected.length) throw new Error(id === undefined ? 'Empty deck' : `Unknown scene ${id}`);
-    const priorIndex =
-      id !== undefined && leadIn && transitions ? scenes.findIndex((s) => s.id === id) - 1 : -1;
-    const prior = priorIndex >= 0 ? scenes[priorIndex] : undefined;
-    const media = [...(prior ? [prior] : []), ...selected].find((scene) => scene.video);
-    if (media)
-      throw new Error(`Cannot animate embedded media in ${media.id}. Use a timeline scene.`);
+    const needPrior =
+      id !== undefined && leadIn && transitions && transitionKind(selected[0]) !== 'cut';
+    let prior: Scene | undefined;
+    if (needPrior) {
+      if (priorScene !== undefined) {
+        prior = scenes.find((s) => s.id === priorScene);
+        if (!prior) throw new Error(`Unknown prior scene ${priorScene}`);
+      } else {
+        const priorIndex = scenes.findIndex((s) => s.id === id) - 1;
+        if (priorIndex >= 0) prior = scenes[priorIndex];
+      }
+    }
+    for (const candidate of [...(prior ? [prior] : []), ...selected])
+      assertExportableVideo(candidate);
     const scale = Math.min(innerWidth / dimensions.width, innerHeight / dimensions.height);
     root.style.setProperty('--fit', String(scale));
     await loadStageFonts(root);
@@ -144,13 +278,26 @@ export function mountRenderer(
           onSubtitles: () => {},
         });
         if (!prevTl.paused()) throw new Error('Leave the scene timeline paused during setup');
-        await ready(root);
-        for (let i = 0; i < prevScene.steps; i++) {
-          const to = prevTl.labels[`step${i}`];
-          if (!Number.isFinite(to)) throw new Error(`Missing or out-of-order label step${i}`);
-          prevTl.time(to, false);
+        if (prevScene.video?.source.type === 'file') {
+          const start = Math.max(0, prevScene.video.startSeconds ?? 0);
+          const video = await mountExportVideo(prevStage.dom, prevScene.video.source.src, start);
+          const explicit = prevScene.holds?.[0] ?? hold;
+          const end =
+            explicit !== undefined
+              ? start + explicit
+              : Number.isFinite(video.duration)
+                ? video.duration
+                : start;
+          await seekVideo(video, end);
+        } else {
+          await ready(root);
+          for (let i = 0; i < prevScene.steps; i++) {
+            const to = prevTl.labels[`step${i}`];
+            if (!Number.isFinite(to)) throw new Error(`Missing or out-of-order label step${i}`);
+            prevTl.time(to, false);
+          }
+          await ready(root);
         }
-        await ready(root);
         previous = { id: prevScene.id, board: captureScene(prevStage.svg, prevStage.dom) };
       } finally {
         prevTl.kill();
@@ -179,17 +326,68 @@ export function mountRenderer(
           onSubtitles,
         });
         if (!tl.paused()) throw new Error('Leave the scene timeline paused during setup');
+
+        if (scene.video?.source.type === 'file') {
+          const start = Math.max(0, scene.video.startSeconds ?? 0);
+          const video = await mountExportVideo(stage.dom, scene.video.source.src, start);
+          if (previous) {
+            yield { subtitles: false };
+            const decisions: ContinuityDecision[] = [];
+            const handoff = playSceneTransition(
+              previous.board,
+              stage.svg,
+              stage.dom,
+              root,
+              1,
+              (d) => decisions.push(d),
+              scene.transition,
+            );
+            yield { transition: { from: previous.id, to: scene.id, decisions } };
+            previous = undefined;
+            try {
+              if (handoff.duration > 0) yield* sample(handoff.duration, 0, fps, handoff.sample);
+            } finally {
+              handoff.finish();
+            }
+          }
+          const explicit = scene.holds?.[0] ?? hold;
+          const span =
+            explicit !== undefined
+              ? explicit
+              : Number.isFinite(video.duration)
+                ? Math.max(0, video.duration - start)
+                : 0;
+          const count = Math.max(1, Math.round(span * fps));
+          const beat = scene.beatNames?.[0] ?? 'watch';
+          yield { begin: { scene: scene.id, beat } };
+          yield { subtitles: false };
+          for (let f = 0; f < count; f++) {
+            await seekVideo(video, start + f / fps);
+            yield 1;
+          }
+          yield { stop: { scene: scene.id, beat, motionSec: span } };
+          if (transitions && index < selected.length - 1)
+            previous = { id: scene.id, board: captureScene(stage.svg, stage.dom) };
+          continue;
+        }
+
         await ready(root);
         if (previous) {
           yield { subtitles: false };
           const decisions: ContinuityDecision[] = [];
-          const handoff = playSceneTransition(previous.board, stage.svg, stage.dom, root, 1, (d) =>
-            decisions.push(d),
+          const handoff = playSceneTransition(
+            previous.board,
+            stage.svg,
+            stage.dom,
+            root,
+            1,
+            (d) => decisions.push(d),
+            scene.transition,
           );
           yield { transition: { from: previous.id, to: scene.id, decisions } };
           previous = undefined;
           try {
-            yield* sample(handoff.duration, 0, fps, handoff.sample);
+            if (handoff.duration > 0) yield* sample(handoff.duration, 0, fps, handoff.sample);
           } finally {
             handoff.finish();
           }
@@ -263,10 +461,6 @@ export function mountRenderer(
         }
         if (transitions && index < selected.length - 1)
           previous = { id: scene.id, board: captureScene(stage.svg, stage.dom) };
-      } catch (error) {
-        throw new Error(`Rendering ${scene.id} at ${tl.time()}s failed. ${error}`, {
-          cause: error,
-        });
       } finally {
         tl.kill();
         try {
@@ -278,9 +472,54 @@ export function mountRenderer(
     }
   }
 
+  async function digest(timing: RenderTiming): Promise<string | null> {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return null;
+    if (timing.scene && scenes.find((s) => s.id === timing.scene)?.video) return null;
+    const chunks: string[] = [
+      `${dimensions.width}x${dimensions.height}`,
+      document.documentElement.dataset.theme ?? '',
+      host.dataset.theme ?? '',
+      collectStyles(),
+    ];
+    let size = chunks.reduce((sum, s) => sum + s.length, 0);
+    let rolling = '';
+    const flush = async () => {
+      if (!chunks.length) return;
+      rolling = await sha256Hex(rolling ? [rolling, ...chunks] : chunks);
+      chunks.length = 0;
+      size = 0;
+    };
+    const push = async (value: string) => {
+      chunks.push(value);
+      size += value.length;
+      if (size >= 2_000_000) await flush();
+    };
+    for await (const event of frames(timing)) {
+      await push(JSON.stringify(event));
+      const isCapture = typeof event === 'number' || event === 'auto';
+      if (isCapture) {
+        await push(root.innerHTML);
+        const portal = document.querySelector('.scene-transition');
+        if (portal) await push(portal.innerHTML);
+        const canvas = snapshotCanvasState(root);
+        if (canvas) await push(canvas);
+        const video = root.querySelector('video');
+        if (video) {
+          await push(
+            `video:${video.currentSrc}:${video.duration}:${video.videoWidth}x${video.videoHeight}`,
+          );
+        }
+      }
+    }
+    await flush();
+    return rolling;
+  }
+
   (window as RenderWindow).__explanimRender = {
     size: dimensions,
     scenes: scenes.map((scene) => scene.id),
+    catalog,
     frames,
+    digest,
   };
 }

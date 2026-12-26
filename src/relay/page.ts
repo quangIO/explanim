@@ -16,8 +16,15 @@ import { existsSync } from 'node:fs';
 import { chromium, type JSHandle, type Page } from 'playwright';
 import type { TransitionReport } from '../core/diagnostics.js';
 import type { StageSize } from '../core/size.js';
-import type { Renderer, RenderTiming, RenderWindow } from '../presentation/render.js';
+import type {
+  Renderer,
+  RenderTiming,
+  RenderWindow,
+  SceneCatalogEntry,
+} from '../presentation/render.js';
 import { automaticCopies, subtitleChange, type SubtitleChange } from './subtitles.js';
+
+export type { SceneCatalogEntry };
 
 export interface DeckSource {
   /** A running presentation, or omit to start a local Vite project on loopback. */
@@ -46,8 +53,11 @@ export interface OpenDeck {
   page: Page;
   size: StageSize;
   scenes: readonly string[];
+  catalog: readonly SceneCatalogEntry[];
   /** Advance the deck one frame at a time. The page holds still between events. */
   play(timing: RenderTiming): AsyncGenerator<PlayEvent, void>;
+  /** Compute a SHA-256 content digest for `timing` without capturing screenshots. */
+  digest(timing: RenderTiming): Promise<string | null>;
 }
 
 async function localServer(root?: string) {
@@ -59,7 +69,8 @@ async function localServer(root?: string) {
   });
 }
 
-function launchBrowser() {
+/** Launch headless Chromium using `CHROME_BIN`, Playwright's bundled browser, or system Chrome. */
+export function launchBrowser() {
   if (process.env.CHROME_BIN) return chromium.launch({ executablePath: process.env.CHROME_BIN });
   return chromium.launch(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' });
 }
@@ -109,19 +120,37 @@ async function open(page: Page, url: URL): Promise<OpenDeck> {
         } else if ('begin' in value) {
           begin = frame;
         } else if ('stop' in value) {
+          const { scene, beat, motionSec } = value.stop;
           yield {
-            stop: { ...value.stop, startSec: begin / timing.fps, endSec: frame / timing.fps },
+            stop: {
+              scene,
+              beat,
+              startSec: begin / timing.fps,
+              motionSec,
+              endSec: frame / timing.fps,
+            },
           };
         } else {
-          yield value;
+          yield { transition: value.transition };
         }
       }
     } finally {
       await stream.evaluate((source) => source.return()).catch(() => {});
     }
   }
-  const meta = await renderer.evaluate((r) => ({ size: r.size, scenes: r.scenes }));
-  return { page, ...meta, play };
+
+  async function digest(timing: RenderTiming): Promise<string | null> {
+    const hash = await renderer.evaluate((r, options) => r.digest(options), timing);
+    if (pageError) throw pageError;
+    return hash;
+  }
+
+  const meta = await renderer.evaluate((r) => ({
+    size: r.size,
+    scenes: r.scenes,
+    catalog: r.catalog,
+  }));
+  return { page, ...meta, play, digest };
 }
 
 /** Ensure a presentation URL is serving (starting a single shared loopback Vite server if needed). */

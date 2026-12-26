@@ -81,7 +81,7 @@ await present(shelf);
 
 ## Render a video
 
-Run `pnpm video` to render the sine lesson to `media/sine.mp4` at 1080p and 60 fps, with selectable subtitles and matching `sine.srt` and `sine.vtt` files. This uses local Chrome or Playwright Chromium and FFmpeg with `libx264`. The renderer starts Vite for you.
+Run `pnpm video` to render the sine lesson to `media/sine.mp4` at 1080p and 60 fps, with selectable subtitles and matching `sine.srt` and `sine.vtt` files. The package also installs an `explanim` CLI (`init`, `render`, `pdf`, `timing`, `audit`, `preview`, `handoffs`) and exports `.mp4`, `.webm`, `.mov`, `.gif` (with optional transparency), vector PDFs, and chapter metadata. This uses local Chrome or Playwright Chromium and FFmpeg with `libx264`. The renderer starts Vite for you.
 
 For your own presentation, run [a Node script](example/render.mjs) from the project root.
 
