@@ -1,6 +1,8 @@
 import { visualClone, localizeIds } from '../visualSnapshot.js';
 import { svgPaintSignature } from './svgPaint.js';
 import { captureConnector, type ConnectorSnapshot } from './connectorContinuity.js';
+import { captureMorph, type MorphSnapshot } from './pathMorph.js';
+import { effectiveOpacity, screenPaint, type ScreenPaint } from './screenPaint.js';
 
 /** Only explicitly linked objects participate in a handoff. */
 export const ANCHOR = '[data-continuity]';
@@ -20,11 +22,13 @@ export interface AnchorSnapshot {
   textOnly: boolean;
   typesetMath: boolean;
   retain: boolean;
+  zoom: boolean;
   text: string;
   delay: number;
   sourceKey?: string;
-  rectangle?: Record<string, string | number>;
+  rectangle?: ScreenPaint;
   connector?: ConnectorSnapshot;
+  morph?: MorphSnapshot;
   labels: LabelSnapshot[];
   opacity: number;
   textPaint: string;
@@ -48,7 +52,7 @@ export function boxOf(element: Element): Box {
 
 /** Axis-aligned rectangles can change geometry without stretching their stroke
  * or compositing two slightly different borders over one another. */
-function rectanglePaint(element: Element, layer: Element): AnchorSnapshot['rectangle'] {
+function rectanglePaint(element: Element, layer: Element): ScreenPaint | undefined {
   if (!(element instanceof SVGRectElement)) return;
   const matrix = element.getScreenCTM();
   const css = getComputedStyle(element);
@@ -57,30 +61,21 @@ function rectanglePaint(element: Element, layer: Element): AnchorSnapshot['recta
     Math.abs(matrix.b) > 0.001 ||
     Math.abs(matrix.c) > 0.001 ||
     css.fill.includes('url(') ||
-    css.stroke.includes('url(') ||
-    css.strokeDasharray !== 'none'
+    css.stroke.includes('url(')
   )
     return;
-  let opacity = 1;
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    opacity *= Number(getComputedStyle(node).opacity);
-    if (node === layer) break;
-  }
-  return {
-    fill: css.fill,
-    stroke: css.stroke,
-    opacity,
-    'fill-opacity': css.fillOpacity,
-    'stroke-opacity': css.strokeOpacity,
-    'stroke-width': parseFloat(css.strokeWidth) * Math.sqrt(Math.abs(matrix.a * matrix.d)),
-    rx: element.rx.baseVal.value * Math.abs(matrix.a),
-    ry: element.ry.baseVal.value * Math.abs(matrix.d),
-  };
+  const hasRx = element.hasAttribute('rx');
+  const hasRy = element.hasAttribute('ry');
+  const rawRx = element.rx.baseVal.value;
+  const rawRy = element.ry.baseVal.value;
+  const rx = (hasRx ? rawRx : rawRy) * Math.abs(matrix.a);
+  const ry = (hasRy ? rawRy : rawRx) * Math.abs(matrix.d);
+  return { ...screenPaint(element, layer, matrix), rx, ry };
 }
 
 function visible(element: Element, layer: Element): boolean {
   const box = element.getBoundingClientRect();
-  if (box.width < 1 || box.height < 1) return false;
+  if (box.width < 1 && box.height < 1) return false;
   // Visibility is inherited but descendants may explicitly override it.
   if (getComputedStyle(element).visibility !== 'visible') return false;
   for (let cursor: Element | null = element; cursor; cursor = cursor.parentElement) {
@@ -89,15 +84,6 @@ function visible(element: Element, layer: Element): boolean {
     if (cursor === layer) break;
   }
   return true;
-}
-
-function effectiveOpacity(element: Element, layer: Element): number {
-  let opacity = 1;
-  for (let node: Element | null = element; node; node = node.parentElement) {
-    opacity *= Number(getComputedStyle(node).opacity);
-    if (node === layer) break;
-  }
-  return opacity;
 }
 
 function textPaint(element: Element): string {
@@ -196,7 +182,7 @@ export function screenCopy(
   layerBox: Box,
 ): HTMLDivElement {
   const wrapper = document.createElement('div');
-  wrapper.style.cssText = `position:absolute;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;pointer-events:none;transform-origin:0 0;`;
+  wrapper.style.cssText = `position:absolute;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;pointer-events:none;transform-origin:0 0;isolation:isolate;`;
   const child = content as Visual;
   const style = getComputedStyle(layer);
   const width = parseFloat(style.width) || layerBox.width;
@@ -248,11 +234,6 @@ function labelSnapshots(layer: Visual, target: Element, layerBox: Box): LabelSna
   return labelsIn(target).flatMap((label, index) => {
     if (!(label instanceof SVGTextElement) || !label.textContent?.trim() || !visible(label, layer))
       return [];
-    let opacity = 1;
-    for (let node: Element | null = label; node; node = node.parentElement) {
-      opacity *= Number(getComputedStyle(node).opacity);
-      if (node === layer) break;
-    }
     const paint = [label, ...label.querySelectorAll('*')].map((node) => {
       const css = getComputedStyle(node);
       return [
@@ -282,7 +263,7 @@ function labelSnapshots(layer: Visual, target: Element, layerBox: Box): LabelSna
     });
     const matrix = label.getScreenCTM();
     const signature = JSON.stringify([
-      opacity,
+      effectiveOpacity(label, layer),
       paint,
       matrix && [matrix.a, matrix.b, matrix.c, matrix.d],
     ]);
@@ -316,7 +297,8 @@ export function captureScene(
       const box = boxOf(target);
       const matrix = target instanceof SVGGraphicsElement ? target.getScreenCTM() : null;
       const textOnly = onlyText(target);
-      const rectangle = rectanglePaint(target, layer);
+      const morph = captureMorph(target, layer);
+      const rectangle = morph ? undefined : rectanglePaint(target, layer);
       anchors.set(key, {
         key,
         box,
@@ -325,15 +307,17 @@ export function captureScene(
           target.matches('svg[data-math-font], [data-retained-math]') ||
           (target.matches('[data-math-key]') && !!target.closest('svg[data-math-font]')),
         retain: target.dataset.continuityRetain === 'true',
+        zoom: layer === svg && target.dataset.continuityZoom === 'true',
         text: target.textContent?.trim() ?? '',
         delay: Math.max(0, Math.min(1, Number(target.dataset.continuityDelay) || 0)),
         sourceKey: target.dataset.continuitySource,
         rectangle,
         connector: captureConnector(target, layer),
+        morph,
         labels: labelSnapshots(layer, target, layerBox),
         opacity: effectiveOpacity(target, layer),
         textPaint: textPaint(target),
-        graphicPaint: textOnly || rectangle ? undefined : svgPaintSignature(target),
+        graphicPaint: textOnly || rectangle || morph ? undefined : svgPaintSignature(target),
         textMatrix: matrix ? [matrix.a, matrix.b, matrix.c, matrix.d] : undefined,
         element: screenCopy(layer, isolate(layer, target), box, layerBox),
       });

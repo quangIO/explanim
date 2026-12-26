@@ -15,19 +15,53 @@
 }
 
 :root {
+  /* Every tone is light enough for small type on the stage. Good and danger also differ in
+     lightness, for viewers who cannot tell green from red. */
   --bg: #000;
-  --ink: #f2f2f2;
-  --muted: #b9b8c1;
-  --faint: #9597a4;
-  --rule: #292c35;
-  --rule-strong: #4c505e;
+  --ink: #f5f5f7;
+  --muted: #cfcfd4;
+  --faint: #b0b0b8;
+  --rule: #383c47;
+  --rule-strong: #6f7587;
   --surface: #16171c;
-  --accent: #f0b64e;
-  --cool: #91b4d3;
-  --danger: #ef8177;
-  --good: #6fae8e;
-  --violet: #9c88c6;
+  --surface-deep: color-mix(in srgb, var(--surface) 45%, var(--bg));
+  --accent: #ffcb52;
+  --cool: #7accff;
+  --danger: #ff8a72;
+  --good: #83e6a6;
+  --violet: #bd98ff;
+  --stroke-thin: 1;
+  --stroke-base: 1.5;
+  --stroke-strong: 2.5;
   --sans: 'Jost', system-ui, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --code-bg: var(--surface-deep);
+  --code-header-bg: var(--surface);
+  --code-tint: 8%;
+}
+
+/* Opt-in high-contrast light theme. Every tone meets WCAG AAA (>= 7:1) on --bg and --surface. */
+:root[data-theme='light'],
+[data-theme='light'],
+.theme-light {
+  --bg: #fafafa;
+  --ink: #111318;
+  --muted: #343a47;
+  --faint: #3f4554;
+  --rule: #d5d9e2;
+  --rule-strong: #6e778a;
+  --surface: #ffffff;
+  --surface-deep: #f0f2f6;
+  --accent: #703e00;
+  --cool: #004b85;
+  --danger: #961a10;
+  --good: #095427;
+  --violet: #522296;
+  --code-bg: var(--surface);
+  --code-header-bg: var(--surface-deep);
+  --code-tint: 10%;
+  color: var(--ink);
+  background: var(--bg);
 }
 
 /* A full-page host is opt-in. Embedded decks can inherit their own layout. */
@@ -50,7 +84,9 @@ body:has(> .explanim),
 }
 .explanim *,
 .explanim *::after,
-.explanim *::before {
+.explanim *::before,
+.scene-transition *,
+.scene-hold * {
   box-sizing: border-box;
 }
 .explanim > .stage-mount {
@@ -76,6 +112,18 @@ body:has(> .explanim),
   font: 400 25px/1.35 var(--sans);
   color: var(--muted);
 }
+/* The cinema frame: a quiet heading above and one line of narration below. */
+.story-heading {
+  font: 400 24px/1.25 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--muted);
+  text-align: center;
+}
+.story-subtitle {
+  font: 400 23px/1.32 var(--sans);
+  color: var(--ink);
+  text-align: center;
+}
 .story-label {
   fill: var(--ink);
   font: 400 26px var(--sans);
@@ -87,7 +135,7 @@ body:has(> .explanim),
 .story-box {
   fill: var(--surface);
   stroke: var(--rule-strong);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
 }
 .story-arrow {
   fill: none;
@@ -111,4 +159,161 @@ body:has(> .explanim),
 }
 :is(.story-box, .story-arrow).danger {
   stroke: var(--danger);
+}
+
+/* A margin in the stage color keeps text legible where a line has to pass behind it. */
+.story-halo {
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+}
+
+/* Rows share borders: the gap between them shows the background once. */
+.story-table {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font: 400 15px/1.25 var(--sans);
+}
+.story-table-caption {
+  font-size: 18px;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.story-table-rows {
+  display: grid;
+  gap: 1px;
+  background: var(--rule-strong);
+  border: calc(var(--stroke-base) * 1px) solid var(--rule-strong);
+}
+.story-table-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: 14px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--surface);
+}
+.story-table-row[data-highlight] {
+  position: relative;
+  z-index: 1;
+  background: color-mix(in srgb, var(--highlight) 14%, var(--bg));
+  outline: calc(var(--stroke-strong) * 1px) solid var(--highlight);
+  outline-offset: -0.5px;
+}
+.story-table-note {
+  margin-top: 6px;
+  text-align: center;
+}
+
+/* The font shorthand above resets figures. Numbers change on screen, so keep them in columns. */
+:is(
+  .story-chapter,
+  .story-title,
+  .story-caption,
+  .story-heading,
+  .story-subtitle,
+  .story-label,
+  .story-table
+) {
+  font-variant-numeric: tabular-nums;
+}
+
+.story-label.good {
+  fill: var(--good);
+}
+.story-label.violet {
+  fill: var(--violet);
+}
+:is(.story-box, .story-arrow).good {
+  stroke: var(--good);
+}
+:is(.story-box, .story-arrow).violet {
+  stroke: var(--violet);
+}
+
+/* Syntax-highlighted code block inside the DOM overlay. */
+.story-code {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  border: calc(var(--stroke-base) * 1px) solid var(--rule-strong);
+  border-radius: 6px;
+  background: var(--code-bg);
+  overflow: hidden;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.story-code-title {
+  padding: 7px 14px;
+  background: var(--code-header-bg);
+  color: var(--muted);
+  font: 500 14px/1.2 var(--sans);
+  letter-spacing: 0.02em;
+}
+.story-code-body {
+  display: flex;
+  flex-direction: column;
+  padding: 10px 0;
+  overflow: hidden;
+}
+.story-code-line {
+  display: flex;
+  align-items: baseline;
+  padding: 0 16px;
+  white-space: pre;
+  transition: none;
+}
+.story-code-line[data-dim='true'] {
+  opacity: var(--code-dim, 0.34);
+}
+.story-code-line[data-diff='added'] {
+  background: color-mix(in srgb, var(--good) var(--code-tint), transparent);
+  box-shadow: inset 3px 0 0 var(--good);
+}
+.story-code-line[data-diff='removed'] {
+  background: color-mix(in srgb, var(--danger) var(--code-tint), transparent);
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+.story-code-line[data-highlight] {
+  background: color-mix(in srgb, var(--highlight) var(--code-tint), transparent);
+  box-shadow: inset 3px 0 0 var(--highlight);
+}
+.story-code-num {
+  flex-shrink: 0;
+  width: var(--code-gutter, 2.4em);
+  margin-right: 14px;
+  text-align: right;
+  color: var(--faint);
+  user-select: none;
+}
+.story-code-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.story-code .tok-keyword {
+  color: var(--violet);
+  font-weight: 700;
+}
+.story-code .tok-string {
+  color: var(--good);
+}
+.story-code .tok-number {
+  color: var(--accent);
+}
+.story-code .tok-comment {
+  color: var(--faint);
+  font-style: italic;
+}
+.story-code .tok-type {
+  color: var(--cool);
+}
+.story-code .tok-fn {
+  color: var(--accent);
+}
+.story-code .tok-operator {
+  color: var(--muted);
 }

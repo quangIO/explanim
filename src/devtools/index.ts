@@ -3,7 +3,9 @@ import { SceneError, type TransitionReport } from '../core/diagnostics.js';
 import type { ContinuityConnector } from '../core/continuity.js';
 import css from './inspector.css?inline';
 
+import { stageRegions } from '../authoring/region.js';
 import { svgEl as svgNode } from '../core/dom.js';
+import { inspectStage, type AuditIssue } from './audit.js';
 const limit = 240;
 const appendBounded = <T>(items: T[], value: T) => {
   items.push(value);
@@ -68,6 +70,15 @@ export function installDevtools(deck: Deck, mount: HTMLElement) {
           <input type="checkbox" data-connectors />
           Connector endpoints
         </label>
+        <label class="check">
+          <input type="checkbox" data-regions />
+          Layout regions
+        </label>
+        <label class="check">
+          <input type="checkbox" data-issues />
+          Lint this stop
+        </label>
+        <div data-issue-list></div>
         <p data-geometry></p>
       </details>
       <details>
@@ -155,7 +166,11 @@ export function installDevtools(deck: Deck, mount: HTMLElement) {
       connectors = 0;
     const root = deck.surfaces.dom.parentElement!,
       bounds = root.getBoundingClientRect();
-    const rect = (box: DOMRect, color: string, label = '') => {
+    const rect = (
+      box: Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>,
+      color: string,
+      label = '',
+    ) => {
       nodes.push(
         svgNode('rect', {
           x: box.left,
@@ -248,12 +263,43 @@ export function installDevtools(deck: Deck, mount: HTMLElement) {
           /* Invalid metadata is already rejected by carry(). */
         }
       }
+    const layer = deck.surfaces.svg.getBoundingClientRect(),
+      scale = layer.width / deck.size.width;
+    const onStage = (box: { x: number; y: number; w: number; h: number }) => ({
+      left: layer.left + box.x * scale,
+      top: layer.top + box.y * scale,
+      width: box.w * scale,
+      height: box.h * scale,
+    });
+    if (enabled('regions'))
+      for (const [name, box] of stageRegions(deck.surfaces.svg))
+        rect(onStage(box), '#66e0ff', name);
+    if (enabled('issues'))
+      for (const { rule, severity, box } of issues)
+        if (box) rect(onStage(box), severity === 'error' ? '#ff7777' : '#ffbd68', rule);
     overlay.replaceChildren(...nodes);
     $<HTMLElement>('[data-geometry]').textContent =
       `${outside} anchors outside stage; ${clips} clips; ${connectors} connectors.`;
   };
+  let issues: AuditIssue[] = [];
+  let linted = '';
+  const lint = (at: string) => {
+    if (!deck.settled || at === linted) return;
+    linted = at;
+    issues = inspectStage(deck.surfaces.svg, deck.surfaces.dom).issues;
+    $<HTMLElement>('[data-issue-list]').replaceChildren(
+      ...(issues.length ? issues : [{ rule: '', message: 'Nothing to fix here.' }]).map((found) => {
+        const row = document.createElement('p');
+        row.className = 'decision';
+        row.append(Object.assign(document.createElement('strong'), { textContent: found.rule }));
+        row.append(Object.assign(document.createElement('span'), { textContent: found.message }));
+        return row;
+      }),
+    );
+  };
   const drawUI = () => {
     const state = deck.inspect();
+    if (enabled('issues')) lint(`${state.id} ${state.time}`);
     time.max = String(Math.max(0.001, state.duration));
     if (!scrubbing) time.value = String(state.time);
     $<HTMLOutputElement>('[data-clock]').textContent =
@@ -270,7 +316,7 @@ export function installDevtools(deck: Deck, mount: HTMLElement) {
     );
     $<HTMLOutputElement>('[data-performance]').textContent =
       `Frame p95 ${p95.toFixed(1)} ms · ${recent.filter((v) => v > 50).length} frames over 50 ms`;
-    if (enabled('boxes') || enabled('clips') || enabled('connectors')) drawGeometry();
+    if (['boxes', 'clips', 'connectors', 'regions', 'issues'].some(enabled)) drawGeometry();
     else if (overlay.childElementCount) overlay.replaceChildren();
   };
   const frame = (now: number) => {

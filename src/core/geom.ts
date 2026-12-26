@@ -13,19 +13,16 @@ export type Side = 'top' | 'bottom' | 'left' | 'right' | 'auto';
 
 export const center = (r: Rect): Pt => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
-/** The point on rect `r`'s border where a ray from its center toward `to` exits. */
-export function borderToward(r: Rect, to: Pt): Pt {
-  const c = center(r);
-  const dx = to.x - c.x,
-    dy = to.y - c.y;
-  if (dx === 0 && dy === 0) return c;
-  const hw = r.w / 2,
-    hh = r.h / 2;
+/** The point on rect `r`'s border where a ray from inside it toward `to` exits. */
+export function borderToward(r: Rect, to: Pt, from = center(r)): Pt {
+  const dx = to.x - from.x,
+    dy = to.y - from.y;
+  if (dx === 0 && dy === 0) return from;
   // scale so the ray just reaches the nearest edge
-  const sx = dx !== 0 ? hw / Math.abs(dx) : Infinity;
-  const sy = dy !== 0 ? hh / Math.abs(dy) : Infinity;
+  const sx = dx !== 0 ? (r.x + (dx > 0 ? r.w : 0) - from.x) / dx : Infinity;
+  const sy = dy !== 0 ? (r.y + (dy > 0 ? r.h : 0) - from.y) / dy : Infinity;
   const s = Math.min(sx, sy);
-  return { x: c.x + dx * s, y: c.y + dy * s };
+  return { x: from.x + dx * s, y: from.y + dy * s };
 }
 
 /** Midpoint of a named side (with optional 0..1 offset along that side). */

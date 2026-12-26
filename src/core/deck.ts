@@ -50,6 +50,8 @@ export class Deck {
   private tl: gsap.core.Timeline | null = null;
   private building = false;
   private buildingTarget: DeckPosition | null = null;
+  private lastValid: DeckPosition | null = null;
+  private failedTarget: DeckPosition | null = null;
   private pendingActivation: DeckPosition | null = null;
   private sceneTransition: ReturnType<typeof playSceneTransition> | null = null;
   private sceneEntryPending = false;
@@ -194,22 +196,27 @@ export class Deck {
     const index = this.idx;
     this.finishSceneTransition();
     this.preserveScene();
-    await this.buildScene(index);
-    if (this.disposed || !this.tl) return;
-    // Seek callbacks measure effective ink opacity. Restore it under the
-    // frozen board before running those synchronous callbacks.
-    this.sceneHold?.reveal();
-    const time = Math.max(0, Math.min(this.tl.duration(), seconds));
     try {
-      this.tl.pause().time(0, true).time(time, false);
-    } catch (error) {
-      throw this.contextError(error, index, this.step, 'seek');
+      await this.buildScene(index);
+      if (this.disposed || !this.tl) return;
+      // Seek callbacks measure effective ink opacity. Restore it under the
+      // frozen board before running those synchronous callbacks.
+      this.sceneHold?.reveal();
+      const time = Math.max(0, Math.min(this.tl.duration(), seconds));
+      try {
+        this.tl.pause().time(0, true).time(time, false);
+      } catch (error) {
+        throw this.contextError(error, index, this.step, 'seek');
+      }
+      this.step = 0;
+      for (let i = 1; i < this.scenes[index].steps; i++)
+        if (this.tl.labels[`step${i}`] <= time + 1e-8) this.step = i;
+      this.lastValid = { scene: index, step: this.step };
+      this.failedTarget = null;
+    } finally {
+      this.releaseSceneHold();
+      this.stageMount.dataset.transitioning = 'false';
     }
-    this.step = 0;
-    for (let i = 1; i < this.scenes[index].steps; i++)
-      if (this.tl.labels[`step${i}`] <= time + 1e-8) this.step = i;
-    this.releaseSceneHold();
-    this.stageMount.dataset.transitioning = 'false';
     this.syncHash();
     this.emitProgress();
     const pending = this.pendingActivation;
@@ -284,15 +291,24 @@ export class Deck {
       this.pendingActivation = { scene: sceneIdx, step: targetStep };
       return;
     }
-    if (sceneIdx === this.idx && targetStep === this.step) return;
+    const targetLabel = this.tl?.labels[`step${targetStep}`];
+    const atTargetLabel =
+      this.tl != null &&
+      targetLabel != null &&
+      Math.abs(this.tl.time() - targetLabel) <= 1e-6 &&
+      this.settled;
+    if (sceneIdx === this.idx && targetStep === this.step && atTargetLabel) return;
     this.finishSceneTransition();
     const previousScene = this.idx;
     const changesScene = previousScene >= 0 && sceneIdx !== previousScene;
     // Rebuild the scene's timeline when the scene changes, or when moving
-    // BACKWARD / jumping within a scene. GSAP callbacks and array-swap state
-    // are forward-only (they don't revert on a reverse seek), so the robust
-    // way to reach an earlier step is a fresh build replayed forward to it.
-    const animate = sceneIdx === this.idx && targetStep === this.step + 1;
+    // BACKWARD / jumping within a scene (including returning to a stop after scrubbing past it).
+    // GSAP callbacks and array-swap state are forward-only (they don't revert on a reverse seek),
+    // so the robust way to reach an earlier time is a fresh build replayed forward to it.
+    const animate =
+      sceneIdx === this.idx &&
+      targetStep === this.step + 1 &&
+      (this.tl == null || targetLabel == null || this.tl.time() <= targetLabel + 1e-6);
     const needRebuild = !animate;
     // Repeated next presses finish the current beat before starting the next.
     // Never accelerate several camera operations into one transition.
@@ -312,19 +328,28 @@ export class Deck {
       this.buildingTarget = { scene: sceneIdx, step: targetStep };
       try {
         await this.buildScene(sceneIdx, targetStep);
+      } catch (error) {
+        this.releaseSceneHold();
+        this.stageMount.dataset.transitioning = 'false';
+        throw error;
       } finally {
         this.buildingTarget = null;
       }
     }
-    if (this.disposed) return;
+    if (this.disposed) {
+      this.releaseSceneHold();
+      return;
+    }
     this.step = targetStep;
+    const { entryFrom } = this.scenes[sceneIdx];
+    const arrives =
+      entryFrom === '*'
+        ? sceneIdx !== previousScene && !this.reduced
+        : !!snapshot &&
+          sceneIdx === previousScene + 1 &&
+          entryFrom === this.scenes[previousScene].id;
     const playEntry =
-      !!snapshot &&
-      !this.pendingActivation &&
-      sceneIdx === previousScene + 1 &&
-      targetStep === 0 &&
-      this.scenes[sceneIdx].entryFrom === this.scenes[previousScene].id &&
-      (this.tl?.labels.step0 ?? 0) > 0;
+      arrives && !this.pendingActivation && targetStep === 0 && (this.tl?.labels.step0 ?? 0) > 0;
     this.sceneHold?.reveal();
     try {
       this.measure('seek', sceneIdx, () => {
@@ -332,8 +357,13 @@ export class Deck {
         else this.seekToStep(animate);
       });
     } catch (error) {
+      this.failedTarget = { scene: sceneIdx, step: targetStep };
+      this.releaseSceneHold();
+      this.stageMount.dataset.transitioning = 'false';
       throw this.contextError(error, sceneIdx, targetStep, 'seek');
     }
+    this.failedTarget = null;
+    this.lastValid = { scene: sceneIdx, step: targetStep };
     // The held board stays above the new layers until the transition owns
     // their pixels. Seeking and handoff measurement complete in this task.
     this.syncHash();
@@ -352,27 +382,32 @@ export class Deck {
           this.stageMount,
           Math.sign(sceneIdx - previousScene),
           decisions ? (decision) => decisions.push(decision) : undefined,
+          this.scenes[sceneIdx].transition,
         ),
       );
-      this.sceneTransition = transition;
-      this.sceneEntryPending = playEntry;
-      if (this.playbackRate !== 1 || this.playbackPaused)
-        transition.playback(this.playbackRate, this.playbackPaused);
       if (decisions)
         this.options.onTransition?.({
           from: this.scenes[previousScene].id,
           to: this.scenes[sceneIdx].id,
           decisions,
         });
-      this.stageMount.dataset.transitioning = 'true';
-      transition.finished.then(() => {
-        if (this.sceneTransition !== transition) return;
-        this.sceneTransition = null;
-        this.sceneEntryPending = false;
+      if (transition.duration <= 0) {
         if (playEntry) this.seekToStep(true);
-        else this.stageMount.dataset.transitioning = 'false';
-      });
-    }
+      } else {
+        this.sceneTransition = transition;
+        this.sceneEntryPending = playEntry;
+        if (this.playbackRate !== 1 || this.playbackPaused)
+          transition.playback(this.playbackRate, this.playbackPaused);
+        this.stageMount.dataset.transitioning = 'true';
+        transition.finished.then(() => {
+          if (this.sceneTransition !== transition) return;
+          this.sceneTransition = null;
+          this.sceneEntryPending = false;
+          if (playEntry) this.seekToStep(true);
+          else this.stageMount.dataset.transitioning = 'false';
+        });
+      }
+    } else if (playEntry) this.seekToStep(true);
     this.releaseSceneHold();
     const pending = this.pendingActivation;
     this.pendingActivation = null;
@@ -462,7 +497,9 @@ export class Deck {
       } finally {
         this.stage.clear();
         this.idx = -1;
+        this.failedTarget = { scene: sceneIdx, step: targetStep };
         this.pendingActivation = null;
+        this.releaseSceneHold();
         this.stageMount.dataset.transitioning = 'false';
       }
       throw this.contextError(error, sceneIdx, targetStep, 'build');
@@ -501,7 +538,7 @@ export class Deck {
     } else {
       // Instant, synchronous render at the target time. Setting .time() forces
       // GSAP to compute every child tween AT target (completing intros) and to
-      // fire intervening callbacks — unlike a 0-duration tweenTo, which
+      // fire intervening callbacks. A 0-duration tweenTo does not: it
       // needs a ticker pass and can freeze `from()` intros mid-flight.
       this.tl.pause();
       // A fresh build already starts at zero. Adjacent instant steps must
@@ -514,23 +551,50 @@ export class Deck {
     }
   }
 
+  /** Retry building the scene that last failed to load, if any. */
+  async retry(): Promise<void> {
+    if (!this.failedTarget) return;
+    const { scene, step } = this.failedTarget;
+    await this.activate(scene, step);
+    await this.whenSettled();
+  }
   next(): void {
     const at = this.intendedPosition();
+    if (at.scene < 0) {
+      const anchor = this.failedTarget?.scene ?? this.lastValid?.scene ?? -1;
+      if (anchor + 1 < this.scenes.length) void this.activate(anchor + 1, 0);
+      return;
+    }
     const scene = this.scenes[at.scene];
     if (!scene) return;
-    if (at.step < scene.steps - 1) this.activate(at.scene, at.step + 1);
-    else if (at.scene < this.scenes.length - 1) this.activate(at.scene + 1, 0);
+    if (at.step < scene.steps - 1) void this.activate(at.scene, at.step + 1);
+    else if (at.scene < this.scenes.length - 1) void this.activate(at.scene + 1, 0);
   }
   prev(): void {
     const at = this.intendedPosition();
-    if (at.step > 0) this.activate(at.scene, at.step - 1);
-    else if (at.scene > 0) this.activate(at.scene - 1, this.scenes[at.scene - 1].steps - 1);
+    if (at.scene < 0) {
+      if (this.lastValid) void this.activate(this.lastValid.scene, this.lastValid.step);
+      return;
+    }
+    if (at.step > 0) void this.activate(at.scene, at.step - 1);
+    else if (at.scene > 0) void this.activate(at.scene - 1, this.scenes[at.scene - 1].steps - 1);
   }
   nextScene(): void {
-    this.activate(this.intendedPosition().scene + 1, 0);
+    const at = this.intendedPosition();
+    if (at.scene < 0) {
+      const anchor = this.failedTarget?.scene ?? this.lastValid?.scene ?? -1;
+      if (anchor + 1 < this.scenes.length) void this.activate(anchor + 1, 0);
+      return;
+    }
+    if (at.scene < this.scenes.length - 1) void this.activate(at.scene + 1, 0);
   }
   prevScene(): void {
-    this.activate(this.intendedPosition().scene - 1, 0);
+    const at = this.intendedPosition();
+    if (at.scene < 0) {
+      if (this.lastValid) void this.activate(this.lastValid.scene, this.lastValid.step);
+      return;
+    }
+    if (at.scene > 0) void this.activate(at.scene - 1, 0);
   }
   first(): void {
     this.activate(0, 0);

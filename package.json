@@ -16,10 +16,14 @@
   "engines": {
     "node": ">=22.14"
   },
+  "bin": {
+    "explanim": "./dist/relay/cli.js"
+  },
   "files": [
     "dist",
     "docs",
     "example",
+    "SKILLS.md",
     "src/theme/fonts/OFL.txt"
   ],
   "exports": {
@@ -29,8 +33,12 @@
     "./motion": "./dist/motion/index.js",
     "./presentation": "./dist/presentation/index.js",
     "./render": "./dist/relay/render.js",
+    "./narration": "./dist/relay/narration.js",
+    "./audit": "./dist/relay/audit.js",
     "./math": "./dist/math/index.js",
     "./svg": "./dist/svg/index.js",
+    "./extras": "./dist/extras/index.js",
+    "./icons": "./dist/extras/icons.js",
     "./three": "./dist/integrations/three/index.js",
     "./maps": "./dist/integrations/maps/index.js",
     "./vite": "./dist/relay/vite.js",
@@ -43,12 +51,13 @@
     "video": "pnpm build:lib && node example/render.mjs",
     "build": "pnpm build:lib && tsc -p tests/tsconfig.consumer.json && vite build",
     "build:lib": "node scripts/build.mjs",
+    "check:audit": "node scripts/audit.mjs --strict",
     "prepack": "pnpm build:lib",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check:motion": "node tests/browser/motion.mjs",
-    "check:browser": "node tests/browser/framework.mjs && node tests/browser/navigation.mjs && node tests/browser/devtools.mjs && pnpm check:motion && node tests/browser/example.mjs",
+    "check:browser": "node tests/browser/framework.mjs && node tests/browser/navigation.mjs && node tests/browser/devtools.mjs && node tests/browser/scene.mjs && pnpm check:motion && node tests/browser/example.mjs && node tests/browser/audit.mjs && pnpm check:audit",
     "check": "pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm check:browser",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

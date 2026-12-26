@@ -12,7 +12,8 @@ export interface FieldPanelOptions {
   /** All offsets are local to bounds. Text coordinates are SVG baselines. */
   layout: {
     titleY: number;
-    dividerY: number;
+    /** Omit to render a clean panel without a horizontal hairline divider. */
+    dividerY?: number;
     inset: number;
     firstRowY: number;
     rowGap: number;
@@ -46,14 +47,18 @@ export function createFieldPanel({
     text: title,
     attributes: { 'text-anchor': 'middle', ...style.title },
   });
-  const divider = svgEl('line', {
-    ...style.divider,
-    x1: x + layout.inset,
-    x2: x + w - layout.inset,
-    y1: y + layout.dividerY,
-    y2: y + layout.dividerY,
-  });
-  element.append(divider);
+  const divider =
+    layout.dividerY === undefined
+      ? undefined
+      : svgEl('line', {
+          'data-role': 'rule',
+          ...style.divider,
+          x1: x + layout.inset,
+          x2: x + w - layout.inset,
+          y1: y + layout.dividerY,
+          y2: y + layout.dividerY,
+        });
+  if (divider) element.append(divider);
   const body = svgEl('g');
   element.append(body);
   const rows = specs.map((spec, i) => {

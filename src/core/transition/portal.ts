@@ -7,6 +7,11 @@ export function scenePortal(root: HTMLElement, className: string): HTMLDivElemen
   portal.setAttribute('aria-hidden', 'true');
   portal.setAttribute('inert', '');
   portal.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:8;overflow:hidden;';
+  const scope = root.closest<HTMLElement>('.explanim') ?? root;
+  const css = getComputedStyle(scope);
+  portal.style.fontFamily = css.fontFamily;
+  portal.style.color = css.color;
+  portal.style.fontVariantNumeric = css.fontVariantNumeric;
   clipPortal(portal, root);
   return portal;
 }

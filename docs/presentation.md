@@ -26,7 +26,7 @@ For PDF export choose completed slides or every beat, prepare the pages, then us
 
 ## Embed in a page
 
-Supply a positioned host with an explicit size. Slides made with `story.slide` or `createSlide` can be shared across hosts. Each deck gets its own playback state. For embedded decks, turn off shared keyboard, progress and URL handling.
+Pass `theme: 'light'` to `present`, `mountPresentation`, or `mountDeck` (or set `data-theme="light"` on the host) to use the built-in high-contrast light palette. Supply a positioned host with an explicit size. Slides made with `story.slide` or `createSlide` can be shared across hosts. Each deck gets its own playback state. For embedded decks, turn off shared keyboard, progress and URL handling.
 
 ```ts
 import { mountDeck } from 'explanim';
@@ -70,20 +70,53 @@ const video = await renderVideo({
 console.log(video.output, video.frames, video.duration);
 ```
 
-| Option        | Default            | Meaning                                                                                                                   |
-| ------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `output`      | Required           | MP4 path relative to the working directory. A successful render replaces the file.                                        |
-| `scene`       | Whole deck         | Render just this slide ID.                                                                                                |
-| `url`         | Local Vite project | Use an already served presentation, for example `http://127.0.0.1:5173/`.                                                 |
-| `width`       | Stage width        | Scale the output while preserving the stage aspect ratio. Both dimensions must be even integers.                          |
-| `fps`         | 60                 | Integer frame rate from 1 to 240.                                                                                         |
-| `hold`        | Reading time       | Set a fixed pause in seconds for stops without their own hold.                                                            |
-| `transitions` | `true`             | Set to `false` to cut directly between slides.                                                                            |
-| `subtitles`   | `true`             | Embed a selectable track and write SRT and VTT files. Use `'files'` for separate files only or `false` to skip subtitles. |
+| Option        | Default               | Meaning                                                                                                                                 |
+| ------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `output`      | Required              | Destination `.mp4`, `.webm`, `.mov`, or `.gif`. Replaced atomically after a successful encode.                                          |
+| `format`      | From extension        | Explicit output format: `'mp4'`, `'webm'`, `'mov'`, or `'gif'`.                                                                         |
+| `scene`       | Whole deck            | Render just this slide ID.                                                                                                              |
+| `scenes`      | Whole deck            | Ordered list of slide IDs to include. Mutually exclusive with `scene`.                                                                  |
+| `url`         | Local Vite project    | Use an already served presentation, for example `http://127.0.0.1:5173/`.                                                               |
+| `root`        | Working directory     | Vite project to start when there is no `url`.                                                                                           |
+| `width`       | Stage width           | Scale the output while preserving aspect ratio. Video containers require even dimensions.                                               |
+| `quality`     | `'final'`             | `'preview'` captures JPEG at 24 fps and uses faster encoder settings.                                                                   |
+| `transparent` | `false`               | Preserve alpha transparency (requires `.webm` VP9, `.mov` ProRes 4444, or `.gif`).                                                      |
+| `codec`       | Format default        | Override the FFmpeg video encoder (for example `h264_nvenc`, `h264_videotoolbox`, `libx265`).                                           |
+| `crf`         | Format default        | Quality factor forwarded as `-crf`.                                                                                                     |
+| `preset`      | Format default        | Encoder speed preset forwarded as `-preset`.                                                                                            |
+| `videoArgs`   | None                  | Extra FFmpeg output flags appended after codec options. Cannot pass `-vf` or other video filter flags with `subtitles: 'burn'`.         |
+| `fps`         | `60` or `24`          | Integer frame rate from 1 to 240. The default follows `quality`.                                                                        |
+| `hold`        | Reading time          | Set a fixed pause in seconds for stops without their own hold.                                                                          |
+| `transitions` | `true`                | Set to `false` to cut directly between slides.                                                                                          |
+| `subtitles`   | `true`                | `true` embeds a selectable track and writes SRT/VTT; `'files'` writes only files; `'burn'` hardcodes captions; `false` skips subtitles. |
+| `chapters`    | `false`               | Embed FFmpeg chapter metadata (MP4/MOV/WebM). The `chapters` array is always returned, and `formatChapters` formats YouTube timestamps. |
+| `audio`       | None                  | Add this soundtrack, padded or cut to the length of the video. Not supported for GIF.                                                   |
+| `concurrency` | Up to 4 (multi-scene) | Separate headless Chrome processes used to render multi-scene decks in parallel (concatenated without re-encoding).                     |
+| `cacheDir`    | None                  | Cache encoded per-scene segments in this directory (SHA-256 keyed by options and rendered state) so unchanged scenes are reused.        |
+| `signal`      | None                  | `AbortSignal` to cancel a running render cleanly while keeping already-cached segments.                                                 |
+| `onProgress`  | None                  | Receive the number of frames captured (or reused from cache) so far.                                                                    |
 
-Omit `hold` to let each stop follow the text. A slide's `hold` fixes its opening pause. A beat's `hold` fixes the pause after that beat. Both take precedence over the render option. Use `hold: 0` to continue immediately. With `withPresenterStops`, only the selected stops pause. Moves and explicit pauses round to the nearest frame. The result includes `output`, `width`, `height`, `fps`, `frames` and `duration` in seconds.
+Omit `hold` to let each stop follow the text. A slide's `hold` fixes its opening pause. A beat's `hold` fixes the pause after that beat. Both take precedence over the render option. Use `hold: 0` to continue immediately. With `withPresenterStops`, only the selected stops pause. Moves and explicit pauses round to the nearest frame. The result includes `output`, `width`, `height`, `fps`, `frames` and `duration` in seconds, the `stops` with their start, motion and end, `chapters`, and `cached` (count of scenes reused from `cacheDir`).
 
-The MP4 is silent. Drive animation through the scene timeline so the exporter controls its clock. Timers, live feeds, CSS animations and independent render loops can vary between frames. The exporter rejects embedded video slides. For custom scenes, complete asynchronous setup before returning and label each presenter stop.
+To narrate a deck, call `measureVideoTiming` with the same timing options. It returns the same `stops` without capturing a frame. Record to those intervals, set each `hold` to fit, then pass the recording as `audio`.
+
+Drive animation through the scene timeline so the exporter controls its clock. Timers, live feeds, CSS animations and independent render loops can vary between frames. Local `{ type: 'file' }` video slides are exported frame-by-frame by seeking; YouTube slides remain interactive-only. For custom scenes, complete asynchronous setup before returning and label each presenter stop.
+
+### Headless PDF export
+
+For CI or scripted builds, call `renderPdf` from `explanim/render` (or `explanim pdf --output deck.pdf`):
+
+```js
+import { renderPdf } from 'explanim/render';
+
+await renderPdf({ output: 'media/deck.pdf', pages: 'beats' });
+```
+
+Pass `pages: 'final'` (default) for one page per completed slide or `'beats'` for every stop, and optional `scene` or `scenes` filters. Active 2D canvas layers are captured alongside SVG and HTML.
+
+### Command-line interface
+
+When installed as a package, `explanim` provides `init`, `render`, `pdf`, `timing`, `audit`, `preview`, and `handoffs`. Run `explanim --help` or `explanim <command> --help` for flags. `explanim handoffs` requires an empty directory or a prior Explanim handoffs folder and replaces only previously tracked files after a successful capture. `explanim init my-talk` scaffolds a minimal starter project, and `explanim render --output out.mp4 --cache-dir .cache --chapters --chapters-out chapters.txt` runs cached export with embedded chapters and a timestamp file.
 
 ### Subtitles
 

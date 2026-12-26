@@ -1,6 +1,6 @@
 import './math.css';
 
-export { math, setMath } from './render.js';
+export { math, setMath, richCaption } from './render.js';
 export { mathEmphasis } from './ink.js';
 export { createMathMotion, mathFrame } from './motion.js';
 export type { MathMotionOptions, MathMotionView, MorphOptions } from './motion.js';
@@ -12,4 +12,5 @@ export { defineMathTerms, fraction } from './terms.js';
 export { bindMath } from './render.js';
 export { bindSvgMath } from './svgBinding.js';
 export type { SvgMathBindingOptions } from './svgBinding.js';
-export { createDiagramMath, createDiagramMathRow } from './diagram.js';
+export { createDiagramMath, createDiagramMathRow, mathLabel, richLabel } from './diagram.js';
+export type { MathLabel, MathLabelOptions, RichLabelOptions } from './diagram.js';

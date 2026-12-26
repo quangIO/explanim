@@ -6,6 +6,13 @@ export interface StageSize {
 
 export const DEFAULT_STAGE_SIZE: StageSize = Object.freeze({ width: 1280, height: 720 });
 
+/** Common logical stage sizes: 16:9 widescreen, 9:16 vertical, and 1:1 square. */
+export const STAGE_PRESETS = Object.freeze({
+  landscape: DEFAULT_STAGE_SIZE,
+  portrait: Object.freeze({ width: 720, height: 1280 }),
+  square: Object.freeze({ width: 1080, height: 1080 }),
+}) satisfies Record<'landscape' | 'portrait' | 'square', StageSize>;
+
 export function resolveStageSize(size: Partial<StageSize> = {}): StageSize {
   const result = { ...DEFAULT_STAGE_SIZE, ...size };
   if (![result.width, result.height].every((n) => Number.isSafeInteger(n) && n > 0))

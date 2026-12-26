@@ -4,10 +4,12 @@ export interface ContinuityDecision {
   source: string;
   mode:
     | 'connector'
+    | 'morph'
     | 'rectangle'
     | 'retained-text'
     | 'retained-graphic'
     | 'crossfade'
+    | 'zoom'
     | 'unmatched';
   reason: string;
 }

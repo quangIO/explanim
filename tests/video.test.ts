@@ -150,6 +150,23 @@ describe('recorded video lifecycle', () => {
     await flush();
     expect(next.play).toHaveBeenCalledOnce();
   });
+
+  it('still retries a failed load after an intervening pause', async () => {
+    for (const resumeAction of ['play', 'restart'] as const) {
+      const { controller, pending, player } = fixture();
+      controller.select(definition);
+      pending[0].reject(new Error('Unavailable'));
+      await flush();
+      expect(controller.snapshot()?.status).toBe('error');
+      controller.dispatch({ type: 'pause' });
+      controller.dispatch({ type: resumeAction });
+      expect(pending).toHaveLength(2);
+      const next = player();
+      pending[1].resolve(next);
+      await flush();
+      expect(next.play).toHaveBeenCalledOnce();
+    }
+  });
 });
 
 describe('recorded video protocol', () => {

@@ -43,6 +43,9 @@ await runFixture('motion', async (page) => {
   assert.equal(authoring.rejected, 4);
   assert.equal(authoring.labelsUnchanged, true);
   assert.equal(authoring.ownedCleanup, true);
+  const anchored = await page.evaluate(() => window.motionFixture.richLabels());
+  for (const [i, share] of [0, 0.5, 1].entries())
+    assert.ok(Math.abs(anchored[i] - share) < 0.02, `Rich label ${i} hangs at ${anchored[i]}`);
   const textBoxes = await page.evaluate(() => window.motionFixture.textBoxes());
   assert.ok(textBoxes.maxMotionError < 0.01, 'Cell text drifted while its box moved');
   assert.equal(textBoxes.invalid, 3);

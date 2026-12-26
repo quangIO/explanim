@@ -1,12 +1,12 @@
-import type { Scene } from '../core/types.js';
+import type { Scene, SceneTransitionSpec } from '../core/types.js';
 import type { MoveOptions } from '../motion/track.js';
-import { createSceneFrame, type SceneFrameTheme, type SceneText } from './sceneFrame.js';
+import { createSceneFrame, plainText, type SceneFrameTheme, type SceneText } from './sceneFrame.js';
 import { createSlide, type SlideContext, type VideoBeatOptions } from './slide.js';
 
 /** Data-only stops share one composition function. */
 export interface StoryStop extends VideoBeatOptions {
   readonly id: string;
-  readonly caption?: string;
+  readonly caption?: SceneText;
   readonly notes?: string;
   readonly animate?: never;
   readonly enter?: never;
@@ -18,12 +18,53 @@ export type StorySetup = Omit<SlideContext, 'tl' | 'motion'> & {
 };
 export type StoryMotion = Pick<SlideContext['motion'], 'parallel' | 'reveal' | 'copyText'>;
 
-interface Header extends VideoBeatOptions {
-  id: string;
-  chapter: SceneText;
+/** The words around a diagram. The same fields serve `slide` and `scene`. */
+export interface SlideText extends VideoBeatOptions {
+  chapter?: SceneText;
+  /** Names the slide for the presenter, and heads it unless `heading` says otherwise. */
   title: string;
-  caption: SceneText;
+  /** Show something else above the diagram, or `false` for nothing. */
+  heading?: SceneText | false;
+  caption?: SceneText;
   notes?: string;
+  /** Override the automatic continuity handoff when entering this slide. */
+  transition?: SceneTransitionSpec;
+}
+interface Header extends SlideText {
+  id: string;
+}
+
+/** Slide metadata, and the frame that mounts above the diagram once setup has drawn it.
+ * A caption element exists only when the opening or some beat has a caption to show. */
+export function frameSlide(
+  theme: SceneFrameTheme | undefined,
+  id: string,
+  { chapter, title, heading = title, caption, notes, hold, subtitles, transition }: SlideText,
+  beats: readonly { caption?: SceneText }[],
+) {
+  const captioned = caption !== undefined || beats.some((beat) => beat.caption !== undefined);
+  if (!theme && captioned)
+    throw new Error(`Slide ${id} has no frame to show a caption in. Use subtitles.`);
+  return {
+    id,
+    title,
+    chapter: chapter !== undefined ? plainText(chapter) : undefined,
+    transition,
+    notes,
+    hold,
+    subtitles,
+    caption: (_: unknown, ctx: SlideContext): HTMLElement | undefined =>
+      theme &&
+      ctx.own(
+        createSceneFrame({
+          mount: ctx.stage.dom,
+          theme,
+          chapter,
+          title: heading || undefined,
+          caption: captioned ? (caption ?? '') : undefined,
+        }),
+      ).caption,
+  };
 }
 
 export interface StorySlideOptions<Model, Stop extends StoryStop> extends Header {
@@ -69,6 +110,15 @@ export interface StorySlide<Beat extends string> extends Scene {
   readonly beatNames: readonly ('start' | Beat)[];
 }
 
+/** Named beats in the order they were written. */
+export function namedBeats<Beat>(id: string, beats: Record<string, Beat>): [string, Beat][] {
+  const entries = Object.entries(beats);
+  for (const [name] of entries)
+    if (/^(0|[1-9]\d*)$/.test(name))
+      throw new Error(`Integer keys change beat order in ${id}. Rename ${name} to step${name}.`);
+  return entries;
+}
+
 function fields(value: number | Fields): Fields {
   if (typeof value === 'number') return { value };
   if (!value || typeof value !== 'object' || Array.isArray(value) || !Object.keys(value).length)
@@ -87,16 +137,8 @@ export function bindSlide(theme: SceneFrameTheme) {
   function slide<T extends number | Fields, Model, Stop extends StoryStop>(
     options: DiagramSlideOptions<T> | StorySlideOptions<Model, Stop>,
   ): Scene {
-    const { id, chapter, title, caption, notes } = options;
-    const frame = {
-      id,
-      title,
-      notes,
-      hold: options.hold,
-      subtitles: options.subtitles,
-      caption: (_: unknown, ctx: SlideContext) =>
-        ctx.own(createSceneFrame({ mount: ctx.stage.dom, theme, chapter, title, caption })).caption,
-    };
+    const { id } = options;
+    const frame = frameSlide(theme, id, options, Object.values(options.beats));
 
     if (options.draw) {
       const { initial, draw, beats } = options;
@@ -109,13 +151,8 @@ export function bindSlide(theme: SceneFrameTheme) {
       return createSlide<ReturnType<typeof setup>>({
         ...frame,
         setup,
-        beats: Object.entries(beats).map(([name, beat]) => {
+        beats: namedBeats(id, beats).map(([name, beat]) => {
           const { to, caption, notes, hold, subtitles, duration, ease } = beat;
-          // Integer keys would silently move ahead of earlier beats in Object.entries.
-          if (/^(0|[1-9]\d*)$/.test(name))
-            throw new Error(
-              `Integer keys change beat order in ${id}. Rename ${name} to step${name}.`,
-            );
           if (scalar !== (typeof to === 'number'))
             throw new Error(`Beat ${id}/${name} must match the initial value`);
           const target = fields(to);

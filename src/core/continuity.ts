@@ -18,6 +18,11 @@ export interface ContinuityOptions {
   retain?: boolean;
   /** An explicit straight, open-headed arrow; redraw geometry, never squash. */
   connector?: ContinuityConnector;
+  /** Resample and smoothly morph SVG geometry across scenes without stretching strokes. */
+  morph?: boolean;
+  /** Fly the camera through this rectangle. What it surrounds grows until it fills the rectangle
+   * with the same key in the next scene, or shrinks back on the way out. Set it on both. */
+  zoom?: boolean;
 }
 
 /** Mark an intentional identity across scenes. Never infer identity from text. */
@@ -58,5 +63,9 @@ export function carry<T extends Element>(
   if (options.connector)
     element.setAttribute('data-continuity-connector', JSON.stringify(options.connector));
   else element.removeAttribute('data-continuity-connector');
+  if (options.morph) element.setAttribute('data-continuity-morph', 'true');
+  else element.removeAttribute('data-continuity-morph');
+  if (options.zoom) element.setAttribute('data-continuity-zoom', 'true');
+  else element.removeAttribute('data-continuity-zoom');
   return element;
 }

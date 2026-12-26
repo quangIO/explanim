@@ -23,6 +23,30 @@ export async function withPage(server, run) {
   }
 }
 
+/** Serve one fixture from source, for checks that need more than its production bundle. */
+export async function serveFixture(name) {
+  const page = `<body><div id="app" class="explanim"></div>
+<script type="module" src="/tests/fixtures/${name}.fixture.ts"></script>`;
+  const server = await createServer({
+    configFile: false,
+    logLevel: 'error',
+    server: local,
+    plugins: [
+      {
+        name: 'fixture-page',
+        configureServer(vite) {
+          vite.middlewares.use('/fixture', (_req, res) => {
+            res.setHeader('content-type', 'text/html');
+            res.end(page);
+          });
+        },
+      },
+    ],
+  });
+  await server.listen();
+  return server;
+}
+
 /** Fixtures share an isolated server, a real browser and production bundle checks. */
 export async function runFixture(name, run) {
   const output = await mkdtemp(path.join(tmpdir(), 'explanim-'));
@@ -51,23 +75,7 @@ export async function runFixture(name, run) {
 
     if (name === 'devtools') {
       process.env.NODE_ENV = 'development';
-      const server = await createServer({
-        ...config,
-        server: local,
-        plugins: [
-          {
-            name: 'devtools-fixture',
-            configureServer(vite) {
-              vite.middlewares.use('/fixture', (_req, res) => {
-                res.setHeader('content-type', 'text/html');
-                res.end(`<body><script type="module" src="/${entry}"></script>`);
-              });
-            },
-          },
-        ],
-      });
-      await server.listen();
-      await withPage(server, async (page, url) => {
+      await withPage(await serveFixture(name), async (page, url) => {
         await page.goto(url + 'fixture');
         await run(page);
       });

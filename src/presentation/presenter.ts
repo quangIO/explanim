@@ -28,7 +28,7 @@ export function showPresenter(
   const size = resolveStageSize(dimensions);
   setStageSize(mount, size);
   document.body.classList.add('presentation-speaker');
-  document.title = `${title} — Presenter`;
+  document.title = `${title} (presenter)`;
   mount.innerHTML = /* HTML */ `
     <div class="speaker-top">
       <h1></h1>

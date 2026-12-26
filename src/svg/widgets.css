@@ -53,7 +53,7 @@
 .bg-reint {
   fill: none;
   stroke: var(--cool);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
 }
 .bg-reint.f2 {
   stroke: var(--good);
@@ -74,7 +74,7 @@
 }
 .bf-highlight > .bf-cell {
   stroke: var(--accent);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
 }
 .bf-bit {
   fill: var(--muted);
@@ -109,7 +109,7 @@
 /* MemoryLane */
 .slot-box {
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .slot-label {
   fill: var(--ink);
@@ -149,7 +149,7 @@
 .slot-overflow .slot-label,
 .slot-payload .slot-label,
 .slot-cushion .slot-label {
-  fill: #f4f1ea;
+  fill: var(--ink);
 }
 .slot-hole .slot-label,
 .slot-free .slot-label {
@@ -157,7 +157,7 @@
 }
 .oob-arrow {
   stroke: var(--danger);
-  stroke-width: 2.5;
+  stroke-width: var(--stroke-strong);
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -167,7 +167,7 @@
 .gw-node-box {
   fill: var(--bg);
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .gw-node-label {
   fill: var(--muted);
@@ -190,7 +190,7 @@
 }
 .gw-edge {
   stroke: var(--rule-strong);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
   fill: none;
 }
 .gw-edge.visited {
@@ -229,7 +229,7 @@
 .fp-box-rect {
   fill: var(--bg);
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .fp-box-label {
   fill: var(--ink);
@@ -238,11 +238,11 @@
 }
 .fp-col-rule {
   stroke: var(--rule);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .fp-arrow {
   stroke: var(--muted);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
   fill: none;
 }
 .fp-arrowhead {
@@ -276,7 +276,7 @@
 /* NumberLine */
 .nl-axis {
   stroke: var(--rule-strong);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
 }
 .nl-axis-label {
   fill: var(--faint);
@@ -286,27 +286,27 @@
 }
 .nl-tick {
   stroke: var(--rule);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .nl-window {
-  fill: rgba(230, 179, 77, 0.07);
+  fill: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 .nl-screen {
-  fill: #05070d;
+  fill: var(--surface-deep);
   stroke: var(--rule-strong);
 }
 .nl-connector {
   stroke: var(--rule);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
   stroke-dasharray: 3 3;
 }
 .nl-ray {
   stroke: var(--accent);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
 }
 .nl-screen-hit {
   stroke: var(--accent);
-  stroke-width: 2.5;
+  stroke-width: var(--stroke-strong);
 }
 .nl-target line {
   stroke: var(--accent);
@@ -325,7 +325,7 @@
 }
 .nl-est line {
   stroke: var(--cool);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
   stroke-dasharray: 4 3;
 }
 .nl-est-label {
@@ -335,17 +335,17 @@
 }
 .nl-cell {
   stroke: var(--rule);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .nl-lit {
-  fill: rgba(230, 179, 77, 0.28);
+  fill: color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 /* Diagram (declarative boxes + sticky connectors) */
 /* Diagram opacity belongs to the scene timeline. */
 .dg-node-box {
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .dg-node-label {
   fill: var(--ink);
@@ -382,7 +382,7 @@
 }
 .dg-edge.active {
   stroke: var(--accent);
-  stroke-width: 2.5;
+  stroke-width: var(--stroke-strong);
 }
 .dg-head-flow {
   fill: var(--muted);
@@ -419,18 +419,18 @@
 .bs-bar {
   fill: var(--surface);
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .bs-grid {
-  stroke: rgba(120, 150, 190, 0.09);
-  stroke-width: 1;
+  stroke: color-mix(in srgb, var(--cool) 10%, transparent);
+  stroke-width: var(--stroke-thin);
 }
 .bs-half {
-  fill: rgba(230, 179, 77, 0.16);
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .bs-mid {
   stroke: var(--faint);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
   stroke-dasharray: 4 4;
 }
 .bs-x line {
@@ -462,22 +462,22 @@
 }
 .bs-tick {
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 
 /* Ladder (coarse and fine zoom) */
 .ld-strip {
-  fill: #05070d;
+  fill: var(--surface-deep);
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .ld-grid {
-  stroke: rgba(120, 150, 190, 0.1);
-  stroke-width: 1;
+  stroke: color-mix(in srgb, var(--cool) 10%, transparent);
+  stroke-width: var(--stroke-thin);
 }
 .ld-center {
   stroke: var(--faint);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
   stroke-dasharray: 3 3;
 }
 .ld-edge {
@@ -492,14 +492,14 @@
   fill: var(--accent);
 }
 .ld-resid {
-  fill: rgba(230, 179, 77, 0.45);
+  fill: color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .ld-clamp path {
   fill: var(--danger);
 }
 .ld-exp-axis {
   stroke: var(--rule-strong);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
 }
 .ld-exp-label {
   fill: var(--faint);
@@ -508,9 +508,9 @@
   text-transform: uppercase;
 }
 .ld-exp-br {
-  fill: rgba(116, 160, 214, 0.15);
+  fill: color-mix(in srgb, var(--cool) 15%, transparent);
   stroke: var(--cool);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .ld-exp-mk {
   stroke: var(--accent);
@@ -540,13 +540,13 @@
 .ld-erframe {
   fill: none;
   stroke: var(--rule-strong);
-  stroke-width: 1;
+  stroke-width: var(--stroke-thin);
 }
 .ld-est {
-  fill: rgba(230, 179, 77, 0.55);
+  fill: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 .ld-res {
-  fill: rgba(120, 120, 130, 0.14);
+  fill: color-mix(in srgb, var(--faint) 14%, transparent);
 }
 .ld-erlabel {
   fill: var(--accent);
@@ -567,5 +567,5 @@
 }
 .fp-lifeline {
   stroke: var(--rule-strong);
-  stroke-width: 1.5;
+  stroke-width: var(--stroke-base);
 }

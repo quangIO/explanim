@@ -1,4 +1,4 @@
-import type { Scene, SceneVideo } from '../../core/types.js';
+import type { Scene, SceneTransitionSpec, SceneVideo } from '../../core/types.js';
 import { validVideoSource, validVideoStart, videoURL } from './state.js';
 import './video.css';
 
@@ -7,6 +7,9 @@ export function createVideoSlide(
   options: SceneVideo & {
     id: string;
     title: string;
+    chapter?: string;
+    transition?: SceneTransitionSpec;
+    hold?: number;
     description?: string;
     notes?: string;
   },
@@ -28,6 +31,9 @@ export function createVideoSlide(
   return {
     id: options.id,
     title: options.title,
+    chapter: options.chapter,
+    transition: options.transition,
+    holds: options.hold !== undefined ? [options.hold] : undefined,
     steps: 1,
     beatNames: ['watch'],
     video,

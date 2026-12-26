@@ -36,6 +36,7 @@ export function createModelMotion<State extends Record<string, number>>({
         to = { ...from, ...next },
         progress = { value: 0 };
       const update = () => {
+        if (track.disposed) return;
         const t = progress.value;
         const state = { ...from };
         for (const key of keys) {

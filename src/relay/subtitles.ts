@@ -34,11 +34,16 @@ export function automaticCopies(change: SubtitleChange, frame: number, fps: numb
   return Math.max(Math.ceil(0.8 * fps), target - shown);
 }
 
-function timestamp(frame: number, fps: number) {
-  const ms = Math.round((frame * 1000) / fps);
+/** Format whole or fractional seconds as `HH:MM:SS.mmm` (or with `,` for SRT). */
+export function formatTimestamp(seconds: number, comma = false): string {
+  const ms = Math.max(0, Math.round(seconds * 1000));
   const pair = (n: number) => String(Math.floor(n)).padStart(2, '0');
   const time = [ms / 3600000, (ms / 60000) % 60, (ms / 1000) % 60].map(pair).join(':');
-  return time + '.' + String(ms % 1000).padStart(3, '0');
+  return time + (comma ? ',' : '.') + String(ms % 1000).padStart(3, '0');
+}
+
+function timestamp(frame: number, fps: number) {
+  return formatTimestamp(frame / fps);
 }
 
 /** Each boundary is derived from the original frame count, never a rounded cue duration. */
@@ -68,6 +73,28 @@ export function subtitleFiles(changes: readonly SubtitleChange[], frames: number
       srt.push(`${srt.length + 1}\n${interval.replaceAll('.', ',')}\n${text}\n`);
       vtt.push(`${interval}\n${escaped}\n`);
     }
+  }
+  return srt.length ? { srt: srt.join('\n'), vtt: vtt.join('\n') } : null;
+}
+
+export interface TimedSubtitle {
+  startSec: number;
+  endSec: number;
+  text: string;
+}
+
+/** Build SRT and VTT tracks directly from measured speech intervals. */
+export function timedSubtitleFiles(entries: readonly TimedSubtitle[]) {
+  const srt: string[] = [];
+  const vtt = ['WEBVTT\n'];
+  for (const { startSec, endSec, text } of entries) {
+    const clean = text.trim();
+    if (!clean || endSec <= startSec) continue;
+    const escaped = clean.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    srt.push(
+      `${srt.length + 1}\n${formatTimestamp(startSec, true)} --> ${formatTimestamp(endSec, true)}\n${clean}\n`,
+    );
+    vtt.push(`${formatTimestamp(startSec)} --> ${formatTimestamp(endSec)}\n${escaped}\n`);
   }
   return srt.length ? { srt: srt.join('\n'), vtt: vtt.join('\n') } : null;
 }

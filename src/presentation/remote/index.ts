@@ -22,7 +22,7 @@ import './remote.css';
 /** Navigation stays light; the slide preview mounts only when drawing opens. */
 export function showRemote(mount: HTMLElement, title: string) {
   document.body.classList.add('presentation-remote');
-  document.title = `${title} — Remote`;
+  document.title = `${title} (remote)`;
   mount.innerHTML = /* HTML */ `
     <main class="remote-control">
       <div class="remote-content">

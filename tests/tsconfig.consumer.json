@@ -11,6 +11,8 @@
     "../example",
     "../dist/index.d.ts",
     "../dist/math/index.d.ts",
-    "../dist/svg/index.d.ts"
+    "../dist/svg/index.d.ts",
+    "../dist/extras/index.d.ts",
+    "../dist/extras/icons.d.ts"
   ]
 }
