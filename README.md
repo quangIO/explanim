@@ -53,6 +53,32 @@ The opening beat is `start`. Use `await session?.deck.goTo(travel, 'center')` to
 
 See [authoring](docs/authoring.md#describe-a-sequence) for multiple values, custom motion and per-beat callbacks.
 
+When a slide holds several objects, use `scene`. It hands you a builder for the parts and their layout, and you return what moves toward each stop.
+
+```ts
+import { present, scene } from 'explanim';
+
+const shelf = scene(
+  'shelf',
+  {
+    title: 'One record grows',
+    caption: 'Three records sit side by side.',
+    beats: { grow: { caption: 'B takes more room, so C slides right.' } },
+  },
+  (s) => {
+    const cells = s.strip(s.safe.align({ w: 720, h: 72 }), {
+      cells: { a: { label: 'A' }, b: { label: 'B', tone: 'accent' }, c: { label: 'C' } },
+    });
+    const state = s.state({ b: 240 }, ({ b }) => cells.update({ b: { width: b } }));
+    return { grow: () => state.to({ b: 320 }) };
+  },
+);
+
+await present(shelf);
+```
+
+[Draw a scene](docs/authoring.md#draw-a-scene) lists the parts and shows how to arrange them.
+
 ## Render a video
 
 Run `pnpm video` to render the sine lesson to `media/sine.mp4` at 1080p and 60 fps, with selectable subtitles and matching `sine.srt` and `sine.vtt` files. This uses local Chrome or Playwright Chromium and FFmpeg with `libx264`. The renderer starts Vite for you.
@@ -75,37 +101,41 @@ const peak = {
 };
 ```
 
-Set `duration` to change the motion. Set `hold` to fix the pause in seconds, including `hold: 0` to move straight on. Cues retime automatically. The interactive deck still waits for the presenter. See [video export](docs/presentation.md#export-an-mp4) for setup and [subtitle options](docs/presentation.md#subtitles) for timing.
+Pass `quality: 'preview'` for a quick look at the timing. Set `duration` to change the motion. Set `hold` to fix the pause in seconds, including `hold: 0` to move straight on. Cues retime automatically. The interactive deck still waits for the presenter. See [video export](docs/presentation.md#export-an-mp4) for setup and [subtitle options](docs/presentation.md#subtitles) for timing.
 
 ## Use the package
 
 The library targets ESM projects with a Vite-compatible browser build. Download the `.tgz` from a GitHub release or run `pnpm pack` to build it locally. Install the tarball from another project with `pnpm add /path/to/explanim-0.1.0.tgz`. The example uses the package name in both development and production.
 
-| Import                                  | Purpose                                                        |
-| --------------------------------------- | -------------------------------------------------------------- |
-| `explanim`                              | Slide authoring, motion, presentation and the editorial preset |
-| `explanim/theme.css`                    | Black stage, local Jost fonts, diagram colors and type         |
-| `explanim/core`, `explanim/stage.css`   | Low-level deck, stage, geometry types and layer positioning    |
-| `explanim/authoring`, `explanim/motion` | Components, composition and timeline helpers                   |
-| `explanim/presentation`                 | Mounting, presenter view, annotations, video and print         |
-| `explanim/render`                       | Node API for frame-by-frame MP4 export                         |
-| `explanim/svg`                          | Ready-made diagrams, number lines, byte grids and graph walks  |
-| `explanim/math`                         | MathJax SVG, semantic terms and equation transitions           |
-| `explanim/three`, `explanim/maps`       | Optional Three.js compositor and MapLibre backdrop             |
-| `explanim/vite`, `explanim/relay`       | Vite pairing plugin and server-side relay APIs                 |
+| Import                                  | Purpose                                                                 |
+| --------------------------------------- | ----------------------------------------------------------------------- |
+| `explanim`                              | Slide and scene authoring, motion, presentation and the frame presets   |
+| `explanim/theme.css`                    | Black stage, local Jost fonts, diagram colors and type                  |
+| `explanim/core`, `explanim/stage.css`   | Low-level deck, stage, geometry types and layer positioning             |
+| `explanim/authoring`, `explanim/motion` | Components, composition and timeline helpers                            |
+| `explanim/presentation`                 | Mounting, presenter view, annotations, video and print                  |
+| `explanim/render`                       | Node API for MP4 export, stop timing, preview galleries and handoffs    |
+| `explanim/narration`                    | Script `[cue]` parsing, pause alignment, overlap checks and subtitles   |
+| `explanim/audit`                        | Node API that lints every stop and the motion between them              |
+| `explanim/svg`                          | Ready-made diagrams, number lines, byte grids and graph walks           |
+| `explanim/extras`, `explanim/icons`     | Optional icons, point scatter, book spines, bookmarks and paired tracks |
+| `explanim/math`                         | MathJax SVG, semantic terms and equation transitions                    |
+| `explanim/three`, `explanim/maps`       | Optional Three.js compositor and MapLibre backdrop                      |
+| `explanim/vite`, `explanim/relay`       | Vite pairing plugin and server-side relay APIs                          |
 
-See [Design and authoring](docs/authoring.md) for motion, layout and cleanup. [Presentation](docs/presentation.md) covers embedding, speaker tools, print and phone control.
+See [SKILLS.md](SKILLS.md) for the end-to-end storytelling, animation and narration workflow, [Design and authoring](docs/authoring.md) for motion, layout and cleanup, and [Presentation](docs/presentation.md) for embedding, speaker tools, print and phone control.
 
 ## Develop
 
-| Command          | Result                                                          |
-| ---------------- | --------------------------------------------------------------- |
-| `pnpm test`      | Unit and dependency boundary tests                              |
-| `pnpm build:lib` | ESM, TypeScript declarations and assets in `dist/`              |
-| `pnpm build`     | Library, consumer type check and static example in `demo-dist/` |
-| `pnpm preview`   | Serve the built example locally                                 |
-| `pnpm video`     | Render the example to `media/sine.mp4`                          |
-| `pnpm check`     | Formatting, type checks, unit tests, builds and browser checks  |
+| Command            | Result                                                          |
+| ------------------ | --------------------------------------------------------------- |
+| `pnpm test`        | Unit and dependency boundary tests                              |
+| `pnpm build:lib`   | ESM, TypeScript declarations and assets in `dist/`              |
+| `pnpm build`       | Library, consumer type check and static example in `demo-dist/` |
+| `pnpm preview`     | Serve the built example locally                                 |
+| `pnpm video`       | Render the example to `media/sine.mp4`                          |
+| `pnpm check:audit` | Lint the example, or another deck with `--root <dir>`           |
+| `pnpm check`       | Formatting, type checks, unit tests, builds and browser checks  |
 
 For browser checks, set `CHROME_BIN` to a local Chrome executable or run `pnpm exec playwright install chromium` once. The [architecture guide](docs/architecture.md) describes the module boundaries and test coverage.
 

@@ -1,0 +1,140 @@
+// Copyright 2026 The Explanim Authors
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     https://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+import { existsSync } from 'node:fs';
+import { chromium, type JSHandle, type Page } from 'playwright';
+import type { TransitionReport } from '../core/diagnostics.js';
+import type { StageSize } from '../core/size.js';
+import type { Renderer, RenderTiming, RenderWindow } from '../presentation/render.js';
+import { automaticCopies, subtitleChange, type SubtitleChange } from './subtitles.js';
+
+export interface DeckSource {
+  /** A running presentation, or omit to start a local Vite project on loopback. */
+  url?: string;
+  /** Vite project directory when `url` is omitted. Defaults to the working directory. */
+  root?: string;
+}
+
+/** When a presenter stop begins, how long it moves, and when the next one starts. */
+export interface DeckStop {
+  scene: string;
+  beat: string;
+  startSec: number;
+  motionSec: number;
+  endSec: number;
+}
+
+/** The page shows a frame for `copies` output frames, or something happened between frames. */
+export type PlayEvent =
+  | { copies: number }
+  | { cue: SubtitleChange }
+  | { transition: TransitionReport }
+  | { stop: DeckStop };
+
+export interface OpenDeck {
+  page: Page;
+  size: StageSize;
+  /** Advance the deck one frame at a time. The page holds still between events. */
+  play(timing: RenderTiming): AsyncGenerator<PlayEvent, void>;
+}
+
+async function localServer(root?: string) {
+  const { createServer } = await import('vite');
+  return createServer({
+    root,
+    logLevel: 'error',
+    server: { host: '127.0.0.1', port: 0, open: false, hmr: false, watch: null },
+  });
+}
+
+function launchBrowser() {
+  if (process.env.CHROME_BIN) return chromium.launch({ executablePath: process.env.CHROME_BIN });
+  return chromium.launch(existsSync(chromium.executablePath()) ? {} : { channel: 'chrome' });
+}
+
+async function open(page: Page, url: URL): Promise<OpenDeck> {
+  let pageError: Error | undefined;
+  page.on('pageerror', (error) => {
+    pageError ??= error;
+  });
+  url.searchParams.set('view', 'render');
+  await page.goto(url.href);
+  const renderer: JSHandle<Renderer> = await page
+    .waitForFunction(() => (window as RenderWindow).__explanimRender!, undefined, {
+      timeout: 15000,
+    })
+    .catch((error) => {
+      throw (
+        pageError ??
+        new Error(`No presentation found at ${url}. Use present() or mountPresentation().`, {
+          cause: error,
+        })
+      );
+    });
+
+  async function* play(timing: RenderTiming): AsyncGenerator<PlayEvent, void> {
+    const stream = await renderer.evaluateHandle((r, options) => r.frames(options), timing);
+    let frame = 0;
+    let begin = 0;
+    let cue = subtitleChange(0, false);
+    try {
+      for (;;) {
+        const { done, value } = await stream.evaluate((source) => source.next());
+        if (pageError) throw pageError;
+        if (done) return;
+        if (typeof value !== 'object') {
+          const copies = value === 'auto' ? automaticCopies(cue, frame, timing.fps) : value;
+          frame += copies;
+          yield { copies };
+        } else if ('subtitles' in value) {
+          cue = subtitleChange(frame, value.subtitles);
+          yield { cue };
+        } else if ('begin' in value) {
+          begin = frame;
+        } else if ('stop' in value) {
+          yield {
+            stop: { ...value.stop, startSec: begin / timing.fps, endSec: frame / timing.fps },
+          };
+        } else {
+          yield value;
+        }
+      }
+    } finally {
+      await stream.evaluate((source) => source.return()).catch(() => {});
+    }
+  }
+  return { page, size: await renderer.evaluate((r) => r.size), play };
+}
+
+/** Open the export view in headless Chrome, then release the browser and any server it needed. */
+export async function withDeck<T>(
+  { url, root }: DeckSource,
+  work: (deck: OpenDeck) => Promise<T>,
+): Promise<T> {
+  const server = url ? undefined : await localServer(root);
+  try {
+    await server?.listen();
+    const address = url ?? server?.resolvedUrls?.local[0];
+    if (!address) throw new Error('No local Vite address available');
+    const browser = await launchBrowser();
+    try {
+      const page = await browser.newPage({ reducedMotion: 'no-preference' });
+      return await work(await open(page, new URL(address)));
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await server?.close();
+  }
+}

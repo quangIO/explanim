@@ -77,7 +77,8 @@ export interface Scene {
   readonly title: string;
   readonly steps: number; // number of discrete step-stops
   /** On a forward handoff from this scene, arrive at timeline zero and play
-   * to step0. Other navigation renders the completed first presenter stop. */
+   * to step0. Other navigation renders the completed first presenter stop.
+   * `'*'` plays on every arrival at the first stop, including a fresh load. */
   readonly entryFrom?: string;
   /** Stable presenter-stop names, including the setup stop at index zero. */
   readonly beatNames?: readonly string[];

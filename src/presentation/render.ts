@@ -2,8 +2,10 @@ import { gsap } from 'gsap';
 import { Stage } from '../core/stage.js';
 import { resolveStageSize, type StageSize } from '../core/size.js';
 import type { Scene, Subtitles } from '../core/types.js';
+import type { ContinuityDecision, TransitionReport } from '../core/diagnostics.js';
 import { captureScene, type SceneSnapshot } from '../core/transition/snapshot.js';
 import { playSceneTransition } from '../core/transition/play.js';
+import { loadStageFonts } from './fonts.js';
 
 export interface RenderTiming {
   scene?: string;
@@ -12,8 +14,20 @@ export interface RenderTiming {
   transitions: boolean;
 }
 
-/** Repeat this frame a fixed number of times or until the current cues have been read. */
-type RenderEvent = number | 'auto' | { subtitles: Subtitles };
+interface BeatRef {
+  scene: string;
+  beat: string;
+}
+
+/** Repeat this frame a fixed number of times or until the current cues have been read.
+ * The other events mark where handoffs, beats and presenter stops fall between frames. */
+export type RenderEvent =
+  | number
+  | 'auto'
+  | { subtitles: Subtitles }
+  | { transition: TransitionReport }
+  | { begin: BeatRef }
+  | { stop: BeatRef & { motionSec: number } };
 
 export interface Renderer {
   size: StageSize;
@@ -78,7 +92,8 @@ export function mountRenderer(
       throw new Error(`Cannot animate embedded media in ${media.id}. Use a timeline scene.`);
     const scale = Math.min(innerWidth / dimensions.width, innerHeight / dimensions.height);
     root.style.setProperty('--fit', String(scale));
-    let previous: SceneSnapshot | undefined;
+    await loadStageFonts(root);
+    let previous: { id: string; board: SceneSnapshot } | undefined;
     for (const [index, definition] of selected.entries()) {
       const scene = definition.instantiate?.() ?? definition;
       const stage = new Stage(root, false, dimensions);
@@ -99,7 +114,11 @@ export function mountRenderer(
         await ready(root);
         if (previous) {
           yield { subtitles: false };
-          const handoff = playSceneTransition(previous, stage.svg, stage.dom, root);
+          const decisions: ContinuityDecision[] = [];
+          const handoff = playSceneTransition(previous.board, stage.svg, stage.dom, root, 1, (d) =>
+            decisions.push(d),
+          );
+          yield { transition: { from: previous.id, to: scene.id, decisions } };
           previous = undefined;
           try {
             yield* sample(handoff.duration, 0, fps, handoff.sample);
@@ -112,6 +131,8 @@ export function mountRenderer(
           const to = tl.labels[`step${i}`];
           if (!Number.isFinite(to) || to < from)
             throw new Error(`Missing or out-of-order label step${i}`);
+          const at = { scene: scene.id, beat: scene.beatNames?.[i] ?? `step${i}` };
+          yield { begin: at };
           const images = sample(to - from, scene.holds?.[i] ?? hold, fps, (progress) => {
             tl.time(progress === 1 ? to : from + progress * (to - from), false);
           });
@@ -122,10 +143,11 @@ export function mountRenderer(
             }
             yield copies;
           }
+          yield { stop: { ...at, motionSec: to - from } };
           from = to;
         }
         if (transitions && index < selected.length - 1)
-          previous = captureScene(stage.svg, stage.dom);
+          previous = { id: scene.id, board: captureScene(stage.svg, stage.dom) };
       } catch (error) {
         throw new Error(`Rendering ${scene.id} at ${tl.time()}s failed. ${error}`, {
           cause: error,

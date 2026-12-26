@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { carry, reveal, createPathMotion, createRetainedSvg } from '../../src/motion/index.js';
-import { createMathView, fitMathRows, mathFrame } from '../../src/math/index.js';
+import { createMathView, fitMathRows, mathFrame, richLabel } from '../../src/math/index.js';
 
 import { svgEl } from '../../src/core/dom.js';
 import { checkAuthoringPatterns } from './authoringPatterns.fixture.js';
@@ -94,6 +94,14 @@ Object.assign(window, {
     authoringPatterns: checkAuthoringPatterns,
     visualPatterns: checkVisualPatterns,
     composition: checkComposition,
+    /** How much of a line of prose and math lies left of the point it is anchored to. */
+    richLabels: () =>
+      (['start', 'middle', 'end'] as const).map((anchor) => {
+        const label = richLabel({ element: svg }, String.raw`shift $\Delta$ by`, { anchor });
+        const { x, width } = label.set(String.raw`a shift of $\Delta = 5$`).element.getBBox();
+        label.element.remove();
+        return -x / width;
+      }),
     retained: (reduced: boolean) => {
       const context = createRetainedSvg({
         mount: svg,

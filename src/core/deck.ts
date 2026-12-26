@@ -318,13 +318,15 @@ export class Deck {
     }
     if (this.disposed) return;
     this.step = targetStep;
+    const { entryFrom } = this.scenes[sceneIdx];
+    const arrives =
+      entryFrom === '*'
+        ? sceneIdx !== previousScene && !this.reduced
+        : !!snapshot &&
+          sceneIdx === previousScene + 1 &&
+          entryFrom === this.scenes[previousScene].id;
     const playEntry =
-      !!snapshot &&
-      !this.pendingActivation &&
-      sceneIdx === previousScene + 1 &&
-      targetStep === 0 &&
-      this.scenes[sceneIdx].entryFrom === this.scenes[previousScene].id &&
-      (this.tl?.labels.step0 ?? 0) > 0;
+      arrives && !this.pendingActivation && targetStep === 0 && (this.tl?.labels.step0 ?? 0) > 0;
     this.sceneHold?.reveal();
     try {
       this.measure('seek', sceneIdx, () => {
@@ -372,7 +374,7 @@ export class Deck {
         if (playEntry) this.seekToStep(true);
         else this.stageMount.dataset.transitioning = 'false';
       });
-    }
+    } else if (playEntry) this.seekToStep(true);
     this.releaseSceneHold();
     const pending = this.pendingActivation;
     this.pendingActivation = null;
@@ -501,7 +503,7 @@ export class Deck {
     } else {
       // Instant, synchronous render at the target time. Setting .time() forces
       // GSAP to compute every child tween AT target (completing intros) and to
-      // fire intervening callbacks — unlike a 0-duration tweenTo, which
+      // fire intervening callbacks. A 0-duration tweenTo does not: it
       // needs a ticker pass and can freeze `from()` intros mid-flight.
       this.tl.pause();
       // A fresh build already starts at zero. Adjacent instant steps must

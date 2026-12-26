@@ -75,15 +75,21 @@ console.log(video.output, video.frames, video.duration);
 | `output`      | Required           | MP4 path relative to the working directory. A successful render replaces the file.                                        |
 | `scene`       | Whole deck         | Render just this slide ID.                                                                                                |
 | `url`         | Local Vite project | Use an already served presentation, for example `http://127.0.0.1:5173/`.                                                 |
+| `root`        | Working directory  | Vite project to start when there is no `url`.                                                                             |
 | `width`       | Stage width        | Scale the output while preserving the stage aspect ratio. Both dimensions must be even integers.                          |
-| `fps`         | 60                 | Integer frame rate from 1 to 240.                                                                                         |
+| `quality`     | `'final'`          | `'preview'` captures JPEG at 24 fps and encodes with the fastest preset.                                                  |
+| `fps`         | `60` or `24`       | Integer frame rate from 1 to 240. The default follows `quality`.                                                          |
 | `hold`        | Reading time       | Set a fixed pause in seconds for stops without their own hold.                                                            |
 | `transitions` | `true`             | Set to `false` to cut directly between slides.                                                                            |
 | `subtitles`   | `true`             | Embed a selectable track and write SRT and VTT files. Use `'files'` for separate files only or `false` to skip subtitles. |
+| `audio`       | None               | Add this soundtrack, padded or cut to the length of the video.                                                            |
+| `onProgress`  | None               | Receive the number of frames captured so far.                                                                             |
 
-Omit `hold` to let each stop follow the text. A slide's `hold` fixes its opening pause. A beat's `hold` fixes the pause after that beat. Both take precedence over the render option. Use `hold: 0` to continue immediately. With `withPresenterStops`, only the selected stops pause. Moves and explicit pauses round to the nearest frame. The result includes `output`, `width`, `height`, `fps`, `frames` and `duration` in seconds.
+Omit `hold` to let each stop follow the text. A slide's `hold` fixes its opening pause. A beat's `hold` fixes the pause after that beat. Both take precedence over the render option. Use `hold: 0` to continue immediately. With `withPresenterStops`, only the selected stops pause. Moves and explicit pauses round to the nearest frame. The result includes `output`, `width`, `height`, `fps`, `frames` and `duration` in seconds, and the `stops` with their start, motion and end.
 
-The MP4 is silent. Drive animation through the scene timeline so the exporter controls its clock. Timers, live feeds, CSS animations and independent render loops can vary between frames. The exporter rejects embedded video slides. For custom scenes, complete asynchronous setup before returning and label each presenter stop.
+To narrate a deck, call `measureVideoTiming` with the same timing options. It returns the same `stops` without capturing a frame. Record to those intervals, set each `hold` to fit, then pass the recording as `audio`.
+
+Drive animation through the scene timeline so the exporter controls its clock. Timers, live feeds, CSS animations and independent render loops can vary between frames. The exporter rejects embedded video slides. For custom scenes, complete asynchronous setup before returning and label each presenter stop.
 
 ### Subtitles
 

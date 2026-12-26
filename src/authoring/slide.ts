@@ -5,6 +5,7 @@ import { createBeats } from '../motion/beats.js';
 import { SceneError } from '../core/diagnostics.js';
 import { createLifetime } from './lifetime.js';
 import { createSceneMotion, type OwnResource, type SceneMotion } from './sceneMotion.js';
+import { plainText, setSceneText, type SceneText } from './sceneFrame.js';
 
 export interface SlideContext extends SceneCtx {
   readonly signal: AbortSignal;
@@ -26,7 +27,7 @@ export interface VideoBeatOptions {
 
 export interface SlideBeat<Model> extends VideoBeatOptions {
   id?: string;
-  caption?: string;
+  caption?: SceneText;
   notes?: string;
   enter?: SlideAction<Model>;
   animate: SlideAction<Model>;
@@ -37,7 +38,8 @@ interface SlideDefinition<Model> extends VideoBeatOptions {
   title: string;
   notes?: string;
   printTitle?: string;
-  /** Continue the previous scene's final state into the opening stop. */
+  /** Continue the previous scene's final state into the opening stop. `from: '*'` plays on
+   * every arrival. */
   entry?: { from: string; animate: SlideAction<Model> };
   setup: (ctx: SlideContext) => Model | Promise<Model>;
   dispose?: (model: Model) => void;
@@ -47,7 +49,8 @@ interface SlideDefinition<Model> extends VideoBeatOptions {
 export type SlideOptions<Model> = SlideDefinition<Model> &
   (
     | {
-        caption: (model: Model, ctx: SlideContext) => HTMLElement;
+        /** The element to write captions in. Leave it out only when no beat has one. */
+        caption: (model: Model, ctx: SlideContext) => HTMLElement | undefined;
         beats: readonly SlideBeat<Model>[];
       }
     | { caption?: never; beats: readonly (SlideBeat<Model> & { caption?: never })[] }
@@ -99,13 +102,15 @@ export function createSlide<Model>(options: SlideOptions<Model>): Scene {
     steps: names.length,
     beatNames: names,
     holds,
-    notes: Object.freeze([notes ?? '', ...beats.map((b) => b.notes ?? b.caption ?? '')]),
+    notes: Object.freeze([notes ?? '', ...beats.map((b) => b.notes ?? plainText(b.caption ?? ''))]),
   };
 
   function compose(ctx: SlideContext, model: Model) {
     const target = caption?.(model, ctx);
     const beginSubtitles = (index: number) =>
-      ctx.onSubtitles?.(subtitles[index] ?? target?.innerText ?? false);
+      ctx.onSubtitles?.(
+        subtitles[index] ?? target?.dataset.plainText ?? target?.innerText ?? false,
+      );
     beginSubtitles(0);
     const timeline = createBeats(ctx.tl);
     if (entry) composeAction(id, 'start', 'entry', () => entry.animate(ctx, model));
@@ -116,7 +121,7 @@ export function createSlide<Model>(options: SlideOptions<Model>): Scene {
         () => {
           if (ctx.signal.aborted) return;
           composeAction(id, beat.id, 'enter', () => {
-            if (beat.caption !== undefined) target!.textContent = beat.caption;
+            if (beat.caption !== undefined) setSceneText(target!, beat.caption);
             const result = beat.enter?.(ctx, model);
             beginSubtitles(index + 1);
             return result;

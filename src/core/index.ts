@@ -7,4 +7,5 @@ export * from './stage.js';
 export * from './deck.js';
 export * from './navigation.js';
 export * from './diagnostics.js';
+export { TRANSITION_DURATION, ZOOM_OVERHEAD } from './transition/play.js';
 export type { Pt, Rect, Side } from './geom.js';

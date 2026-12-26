@@ -90,6 +90,7 @@ export class Diagram extends BasePrimitive<DiagramCfg, DiagramState> {
     this.nodeLayer = svgEl('g');
     this.labelLayer = svgEl('g');
     this.g.append(this.edgeLayer, this.nodeLayer, this.labelLayer); // labels on top
+    this.ctx.svg.appendChild(this.g); // mounted first, so labels can be measured
 
     for (const n of c.nodes) {
       this.rects.set(n.id, { x: n.x, y: n.y, w: n.w, h: n.h });
@@ -141,11 +142,11 @@ export class Diagram extends BasePrimitive<DiagramCfg, DiagramState> {
         ...(edge.dashed ? { 'stroke-dasharray': '6 4' } : {}),
       });
       const label = svgEl('g');
+      this.labelLayer.append(label);
       if (edge.label) {
         const normal = perp(a, b);
         const x = (a.x + b.x) / 2 + normal.x * 14;
         const y = (a.y + b.y) / 2 + normal.y * 14 + 4;
-        const width = edge.label.length * 7 + 8;
         const text = svgEl('text', {
           class: `dg-edge-label ${EDGE_KIND[kind]}`,
           x,
@@ -153,7 +154,9 @@ export class Diagram extends BasePrimitive<DiagramCfg, DiagramState> {
           'text-anchor': 'middle',
         });
         text.textContent = edge.label;
-        label.append(
+        label.append(text);
+        const width = Math.ceil(text.getComputedTextLength()) + 10;
+        text.before(
           svgEl('rect', {
             class: 'dg-edge-label-bg',
             x: x - width / 2,
@@ -161,14 +164,11 @@ export class Diagram extends BasePrimitive<DiagramCfg, DiagramState> {
             width,
             height: 16,
           }),
-          text,
         );
       }
       this.edgeLayer.append(path);
-      this.labelLayer.append(label);
       this.edges.push({ path, label, head: heads[kind] });
     }
-    this.ctx.svg.appendChild(this.g);
   }
 
   private endpoints(e: DiagramEdge): { a: Pt; b: Pt } {

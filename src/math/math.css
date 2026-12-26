@@ -14,3 +14,8 @@ mjx-container[jax='SVG'] > svg {
 .typeset-math {
   white-space: nowrap;
 }
+/* Prose sizes the formula in a heading or caption, so it only makes up for the smaller x-height. */
+.story-caption mjx-container[jax='SVG'],
+.story-subtitle mjx-container[jax='SVG'] {
+  font-size: 1.04em;
+}

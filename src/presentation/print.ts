@@ -38,7 +38,7 @@ export async function showPrintExport(
   setStageSize(mount, size);
   setStageSize(document.body, size);
   document.body.classList.add('presentation-export');
-  document.title = `${title} — PDF`;
+  document.title = `${title} (PDF)`;
   mount.replaceChildren();
   const pageStyle = document.createElement('style');
   pageStyle.textContent = `@page { size: ${size.width}px ${size.height}px; margin: 0; }`;

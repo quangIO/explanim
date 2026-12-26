@@ -54,4 +54,10 @@ describe('module boundaries', () => {
       ),
     ).toEqual([]);
   });
+
+  it('keeps devtools/audit.ts free of runtime imports', () => {
+    const audit = readFileSync(resolve(source, 'devtools/audit.ts'), 'utf8');
+    const runtimeImports = [...audit.matchAll(/^\s*import\s+(?!type\b)/gm)];
+    expect(runtimeImports).toEqual([]);
+  });
 });

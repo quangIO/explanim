@@ -2,7 +2,27 @@ import { gsap } from 'gsap';
 import type { ContinuityDecision } from '../diagnostics.js';
 import { visualClone, localizeIds } from '../visualSnapshot.js';
 import { playConnectorTransition } from './connectorContinuity.js';
+import { playMorphTransition } from './pathMorph.js';
 import { hideLayers, mountPortal, scenePortal } from './portal.js';
+import { matchPaint } from './screenPaint.js';
+import { holdSteady } from './steady.js';
+import { planZoom, playZoom } from './zoom.js';
+
+const SPEED = 0.9;
+const FADE_SPAN = 0.48;
+const CARRY_SPAN = 0.72;
+const ZOOM_SECONDS = 1.8;
+
+/** Wall-clock durations of the three handoff modes, in seconds. */
+export const TRANSITION_DURATION = {
+  fade: FADE_SPAN / SPEED,
+  carry: CARRY_SPAN / SPEED,
+  zoom: ZOOM_SECONDS,
+} as const;
+
+/** Extra seconds a camera zoom takes over a carried handoff. Subtract from the preceding `hold`
+ * when matching a pre-recorded voiceover. */
+export const ZOOM_OVERHEAD = TRANSITION_DURATION.zoom - TRANSITION_DURATION.carry;
 import {
   ANCHOR,
   SVG_NS,
@@ -72,6 +92,15 @@ function sameLabelPlacement(a: LabelSnapshot, b: LabelSnapshot, from: Box, to: B
   );
 }
 
+/** Both scenes promise the same ink, and an ordinary SVG proves them wrong. */
+const brokenRetention = (from: AnchorSnapshot, to: AnchorSnapshot): boolean =>
+  from.retain &&
+  to.retain &&
+  !(from.typesetMath && to.typesetMath) &&
+  from.graphicPaint !== undefined &&
+  to.graphicPaint !== undefined &&
+  from.graphicPaint !== to.graphicPaint;
+
 /**
  * Play after the incoming scene has been synchronously rendered at its step.
  * Temporary copies own every animated transform; diagram geometry is untouched.
@@ -126,7 +155,8 @@ export function playSceneTransition(
         });
   }
   portal.dataset.connections = pairs.map((pair) => pair.key).join(' ');
-  for (const { from, to } of pairs) {
+  const flight = planZoom(pairs);
+  for (const { from, to } of flight?.marks ?? pairs) {
     for (const [context, key] of [
       [outgoingContext, from.key],
       [incomingContext, to.key],
@@ -159,43 +189,79 @@ export function playSceneTransition(
   addEventListener('resize', finish, { once: true });
   addEventListener('fullscreenchange', finish, { once: true });
   timeline = gsap.timeline({ onComplete: finish, paused: true });
-  // Supporting context yields quietly while the actual shared objects move.
-  // Overlap the entrances: never erase the board and wait for a second reveal.
-  const contextDuration = pairs.length ? 0.46 : 0.3;
-  timeline.to(outgoingContext, { opacity: 0, duration: contextDuration, ease: 'power1.inOut' }, 0);
-  timeline.fromTo(
-    incomingContext,
-    { opacity: 0 },
-    { opacity: 1, duration: contextDuration, ease: 'power1.inOut' },
-    0,
-  );
+  const speed = SPEED;
+  const play = (): SceneTransition => {
+    timeline!.timeScale(speed).play(0);
+    return {
+      duration: timeline!.duration() / speed,
+      sample(progress) {
+        if (!settled) timeline?.pause().progress(progress, false);
+      },
+      finish,
+      finished,
+      playback(rate, paused) {
+        timeline?.timeScale(rate * speed).paused(paused);
+      },
+    };
+  };
+  if (flight) {
+    for (const pair of pairs)
+      report?.({
+        key: pair.key,
+        source: pair.from.key,
+        mode: 'zoom',
+        reason:
+          pair === flight.frame
+            ? `The camera moves by a factor of ${flight.aim.scale.toFixed(1)}`
+            : !flight.marks.includes(pair)
+              ? 'It stays in its drawing'
+              : brokenRetention(pair.from, pair.to)
+                ? 'Retained SVG paint changed'
+                : 'It is followed on its own',
+      });
+    playZoom({
+      ...flight,
+      timeline,
+      duration: ZOOM_SECONDS * speed,
+      stage: svg,
+      outgoing: outgoingContext,
+      incoming: incomingContext,
+      portal,
+    });
+    return play();
+  }
+  // From back to front: panels on the move, lines on the move, what holds still behind the two
+  // scenes, the scenes, what holds still in front of them, and marks that are followed one by one.
+  const { back, front } = holdSteady(outgoingContext, incomingContext);
+  const panels = document.createElement('div');
+  portal.prepend(panels, back);
+  portal.append(front);
+  // Unrelated diagrams swap almost in sequence, so they never read as one
+  // drawing. The fades meet at about a third opacity: the stage is never blank.
+  const swap = pairs.length ? 0.68 : FADE_SPAN;
+  const trade = (from: Element, to: Element, fade: number) => {
+    timeline!.to(from, { opacity: 0, duration: fade, ease: 'power1.in' }, 0);
+    timeline!.fromTo(
+      to,
+      { opacity: 0 },
+      { opacity: 1, duration: fade, ease: 'power1.out' },
+      swap - fade,
+    );
+  };
+  trade(outgoingContext, incomingContext, swap * 0.625);
+  // Two headings or two captions in one place would be hard to read. One leaves before the next.
+  for (const role of ['title', 'caption']) {
+    const [from, to] = [outgoingContext, incomingContext].map((context) =>
+      context.querySelector(`[data-handoff-prose="${role}"]`),
+    );
+    if (from && to) trade(from, to, swap / 2);
+  }
   const connectorAnchors = new Map(
     pairs.map((pair) => [
       pair.key,
       { from: pair.from.box, to: pair.to.box, delay: Math.max(pair.from.delay, pair.to.delay) },
     ]),
   );
-  // Replacing prose is not a visual identity. Retire it before its new
-  // wording enters; shared diagrams and chapter labels keep the board alive.
-  // This opt-in metadata is independent of any deck's classes or theme.
-  const oldProse = pairs.length
-    ? [...outgoingContext.querySelectorAll('[data-handoff-prose]')]
-    : [];
-  const newProse = pairs.length
-    ? [...incomingContext.querySelectorAll('[data-handoff-prose]')]
-    : [];
-  if (oldProse.length)
-    timeline.to(oldProse, { opacity: 0, duration: 0.24, ease: 'power1.inOut' }, 0);
-  for (const label of newProse) {
-    const opacity = Number(getComputedStyle(label).opacity);
-    if (opacity > 0)
-      timeline.fromTo(
-        label,
-        { opacity: 0 },
-        { opacity, duration: 0.28, ease: 'power1.inOut' },
-        0.28,
-      );
-  }
   for (const { key, from, to } of pairs) {
     if (from.connector && to.connector) {
       report?.({
@@ -213,6 +279,25 @@ export function playSceneTransition(
         before: incomingContext,
         delay: Math.max(from.delay, to.delay),
         anchors: connectorAnchors,
+      });
+      continue;
+    }
+    if (from.morph && to.morph) {
+      report?.({
+        key,
+        source: from.key,
+        mode: 'morph',
+        reason: 'Morph resampled SVG path geometry without stretching borders',
+      });
+      playMorphTransition({
+        timeline,
+        from: from.morph,
+        to: to.morph,
+        key,
+        mount: portal,
+        panels,
+        still: back,
+        delay: Math.max(from.delay, to.delay),
       });
       continue;
     }
@@ -234,16 +319,16 @@ export function playSceneTransition(
         height: anchor.box.height,
         ...anchor.rectangle,
       });
-      for (const [name, value] of Object.entries(geometry(from)))
-        rect.setAttribute(name, String(value));
-      // Filled panels sit below labels. Open frames sit above their carried
+      const [start, end] = matchPaint(geometry(from), geometry(to));
+      for (const [name, value] of Object.entries(start)) rect.setAttribute(name, String(value));
+      // Filled panels sit below everything in both scenes. Open frames sit above their carried
       // contents, otherwise a resizing opaque surface can cover an edge.
       canvas.append(rect);
       if (from.rectangle.fill === 'none' && to.rectangle.fill === 'none') portal.append(canvas);
-      else portal.insertBefore(canvas, incomingContext);
+      else panels.append(canvas);
       timeline.to(
         rect,
-        { attr: geometry(to), duration: 0.72, ease: 'power2.inOut' },
+        { attr: end, duration: CARRY_SPAN, ease: 'power2.inOut' },
         Math.max(from.delay, to.delay),
       );
       continue;
@@ -261,8 +346,8 @@ export function playSceneTransition(
     // glyph geometry at a shared center; never stretch a numerator or glyph
     // merely because the destination equation has another aspect ratio.
     const text = from.textOnly || to.textOnly || (from.typesetMath && to.typesetMath);
-    const sx = to.box.width / from.box.width;
-    const sy = to.box.height / from.box.height;
+    const sx = from.box.width > 0.5 && to.box.width > 0.5 ? to.box.width / from.box.width : 1;
+    const sy = from.box.height > 0.5 && to.box.height > 0.5 ? to.box.height / from.box.height : 1;
     // An unchanged label is the audience's tracking point. Carry one copy
     // without stretching or dissolving it, then exchange identical end frames.
     // Retained paint may move and scale uniformly. A size change must not
@@ -271,13 +356,7 @@ export function playSceneTransition(
     // An assertion can bridge representations we cannot inspect (canvas, or
     // differently sized MathJax output). It cannot override a proven change
     // inside an ordinary SVG; that would swap different end frames abruptly.
-    const contradictedRetention =
-      from.retain &&
-      to.retain &&
-      !(from.typesetMath && to.typesetMath) &&
-      from.graphicPaint !== undefined &&
-      to.graphicPaint !== undefined &&
-      !identicalSvg;
+    const contradictedRetention = brokenRetention(from, to);
     const assertedGraphic =
       from.retain && to.retain && from.text === to.text && !contradictedRetention;
     if (contradictedRetention)
@@ -424,17 +503,5 @@ export function playSceneTransition(
       }
     }
   }
-  const speed = 1.2;
-  timeline.timeScale(speed).play(0);
-  return {
-    duration: timeline.duration() / speed,
-    sample(progress) {
-      if (!settled) timeline?.pause().progress(progress, false);
-    },
-    finish,
-    finished,
-    playback(rate, paused) {
-      timeline?.timeScale(rate * speed).paused(paused);
-    },
-  };
+  return play();
 }

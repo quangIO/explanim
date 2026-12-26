@@ -1,6 +1,7 @@
 import { Deck, type DeckOptions, type DeckProgress } from '../core/deck.js';
 import type { Scene } from '../core/types.js';
 import type { TransitionReport } from '../core/diagnostics.js';
+import { loadStageFonts } from './fonts.js';
 import { fitStage } from './layout.js';
 import {
   installPresentationTools,
@@ -68,6 +69,7 @@ export function mountDeck(
       const { installDevtools } = await import('../devtools/index.js');
       if (!disposed) inspector = installDevtools(deck, mount);
     }
+    await loadStageFonts(deck.surfaces.dom);
     if (!disposed) await deck.start();
   })();
   return {

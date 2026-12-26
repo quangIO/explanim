@@ -22,3 +22,6 @@ export { captureScene, type SceneSnapshot } from '../core/transition/snapshot.js
 export { playSceneTransition, type SceneTransition } from '../core/transition/play.js';
 export { copyText } from './copyText.js';
 export type { TextCopyOptions } from './copyText.js';
+export { drawStroke } from './stroke.js';
+export type { DrawStrokeOptions } from './stroke.js';
+export { eases } from './eases.js';

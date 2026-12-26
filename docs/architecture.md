@@ -8,21 +8,22 @@ A slide describes what changes. A visual owns the nodes that show it. The deck d
 | ---------------------- | ------------------------------------------------------------------------------------------ |
 | `core/`                | Scene contracts, stage, GSAP clock, navigation, resource lifecycle                         |
 | `core/transition/`     | Capture visible objects, compare SVG paint, hold a frame during setup and play the handoff |
-| `authoring/`           | `createSlide`, storyboard composition, retained diagram components and layout              |
+| `authoring/`           | `createSlide`, the scene builder, storyboard composition, diagram components and layout    |
 | `motion/`              | Model interpolation, label copies, path motion, reveals and presenter stops                |
-| `theme/`               | Editorial frame preset, type, color tokens and local fonts                                 |
+| `theme/`               | Editorial and cinema frames, type, color and stroke tokens, local fonts                    |
 | `svg/`                 | Specialized widgets built on `BasePrimitive`                                               |
+| `extras/`              | Optional icons, scatter helpers, book spines, bookmarks, pattern bars and paired tracks    |
 | `math/`                | TeX rendering, fitting and semantic equation motion                                        |
 | `presentation/`        | Fitting, presenter, print, pen, video and remote clients                                   |
-| `relay/`               | Node adapters for remote control, Vite and the FFmpeg encoder                              |
-| `devtools/`            | Development-only inspector and overlays                                                    |
+| `relay/`               | Node adapters for remote control, Vite, FFmpeg export, previews, narration and the audit   |
+| `devtools/`            | Development-only inspector, overlays and the lint rules                                    |
 | `integrations/`        | Optional Three.js and MapLibre adapters                                                    |
 
 The entry points are listed in `package.json`. Keep core imports inside core except for GSAP. The example consumes the public API. Keep lesson content, assets and layout decisions with their author. Move a component into the library when its inputs can express a second use without branching on a slide ID.
 
 ## Playback and ownership
 
-`slide` binds the editorial frame to the same builder as `createStory(theme).slide`. The builder turns named targets or custom animation rows into `createSlide` beats. A numeric target uses the same model motion as a custom slide. Both APIs keep the definition reusable. The deck calls `scene.instantiate()` when provided, then indexes scene and beat names for navigation. Implement that factory on a custom scene if it stores mutable state across builds.
+`slide` binds the editorial frame to the same builder as `createStory(theme).slide`. The builder turns named targets or custom animation rows into `createSlide` beats. A numeric target uses the same model motion as a custom slide. `scene` runs its drawing function as the slide's `setup` and turns the returned moves into beats. All of them keep the definition reusable. The deck calls `scene.instantiate()` when provided, then indexes scene and beat names for navigation. Implement that factory on a custom scene if it stores mutable state across builds.
 
 The active scene builds a paused GSAP timeline with a label per stop. Forward navigation plays the interval between labels. A repeated advance first completes the current interval. Backward navigation rebuilds and replays forward so that a callback only needs to describe one direction.
 
@@ -32,9 +33,15 @@ A primitive implements `build()`, `initial()` and `render()`. Its `to()` returns
 
 ## Frame-by-frame rendering
 
-The Node entry `explanim/render` opens `?view=render` in Chromium. The browser builds each scene once on a paused timeline. It advances to successive frame times and requests a fixed number of copies or an automatic pause. Holds reuse the endpoint image. Scene handoffs use the same transition code as live playback. PNG frames stream to FFmpeg with backpressure, and the completed file is moved into place after the encoder exits successfully.
+The Node entry `explanim/render` opens `?view=render` in Chromium. The browser builds each scene once on a paused timeline. It advances to successive frame times and requests a fixed number of copies or an automatic pause. Holds reuse the endpoint image. Scene handoffs use the same transition code as live playback. Frames stream to FFmpeg with backpressure, and the completed file is moved into place after the encoder exits successfully.
+
+`relay/page.ts` owns the browser and yields one stream of frames, cues, handoffs and stops. The video, the timing measurement and the audit each read that stream, so a stop means the same thing in all three.
 
 At each beat, the browser reports the subtitle override or reads the caption's visible text. Node records the frame number of each change and estimates reading time once per cue. Automatic pauses account for the frames already shown since that change. The same estimates divide the final interval between cues. SRT, WebVTT and the selectable MP4 track share those boundaries. FFmpeg copies the encoded video stream when adding the track.
+
+## Audit
+
+`explanim/audit` injects `devtools/audit.ts` into the export view. The module has no imports and only reads element geometry and computed paint, so it works on any deck, however it was drawn. The inspector runs the same rules on the current stop. Screenshots taken during each move show how much of the stage changed between two samples.
 
 ## Builds
 
@@ -49,7 +56,7 @@ When using the optional adapters in another project, install the corresponding p
 - `pnpm test` covers lifecycle, pacing, annotations, presenter state, video, the remote protocol and module boundaries.
 - `pnpm build` checks emitted declarations with a separate TypeScript configuration. It also builds the example against the package exports.
 - `pnpm check:motion` plays a separate set of fixtures with different geometry and typography. It samples text alignment, opacity, path movement, equation layout and retained SVG identity.
-- `pnpm check:browser` runs after a build. It adds independent decks, async cancellation, interrupted navigation, development inspector isolation, the production example, print pages and local remote pairing.
+- `pnpm check:browser` runs after a build. It adds independent decks, async cancellation, interrupted navigation, scene layout and arrivals, development inspector isolation, the production example, print pages and local remote pairing. It breaks every lint rule once to confirm that the audit notices, then audits the example.
 - `pnpm check` runs the full sequence. Run `pnpm format` to apply the shared formatter.
 
 Browser tests use temporary loopback servers. Provide a Chrome executable with `CHROME_BIN` or install the matching Chromium build with Playwright.

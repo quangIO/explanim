@@ -43,7 +43,7 @@ export abstract class BasePrimitive<Cfg, State extends object> implements Primit
   /**
    * Tween numeric fields of state toward `next`; render on each update.
    * Non-numeric fields (arrays/objects/strings/booleans) can't be interpolated,
-   * so they are assigned immediately at tween start — GSAP would otherwise
+   * so they are assigned immediately at tween start. GSAP would otherwise
    * corrupt them (e.g. an array becoming NaN, crashing render()).
    */
   to(next: Partial<State>, opts: gsap.TweenVars = {}): gsap.core.Tween {
