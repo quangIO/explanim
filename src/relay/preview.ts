@@ -12,9 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { parse, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, parse, relative, resolve, sep } from 'node:path';
 import { withDeck, type DeckSource } from './page.js';
 
 const HTML_ESCAPES: Record<string, string> = {
@@ -39,7 +40,7 @@ const resolveInside = (dir: string, filename: string): string => {
   return target;
 };
 
-/** Guard recursive cleanup against wiping root, the home directory, or the working directory. */
+/** Guard cleanup against wiping root, the home directory, or the working directory. */
 export function assertSafeOutputDir(dir: string, cwd = process.cwd(), home = homedir()): void {
   const resolved = resolve(dir);
   const resolvedCwd = resolve(cwd);
@@ -49,6 +50,16 @@ export function assertSafeOutputDir(dir: string, cwd = process.cwd(), home = hom
   const isCwdOrAncestor = resolved === resolvedCwd || resolvedCwd.startsWith(resolved + sep);
   if (isRoot || isHome || isCwdOrAncestor)
     throw new Error(`Refusing to clear unsafe output directory: ${dir}`);
+}
+
+/** Build a debug link pointing at `sceneIndex` / `step` without duplicating `?` or `debug=`. */
+export function buildPreviewLink(linkBase: string, sceneIndex: number, step: number): string {
+  const hashless = linkBase.replace(/#.*$/, '');
+  const hasDebug = /(?:^|[?&])debug(?:=|&|$)/.test(
+    hashless.includes('?') ? hashless.split('?', 2)[1] : '',
+  );
+  const withDebug = hasDebug ? hashless : `${hashless}${hashless.includes('?') ? '&' : '?'}debug=1`;
+  return `${withDebug}#s${sceneIndex}.${step}`;
 }
 
 export interface PreviewOptions extends DeckSource {
@@ -64,22 +75,22 @@ export async function renderPreviews({ root, url, output, scene }: PreviewOption
   await mkdir(dir, { recursive: true });
   const linkBase = url ? url.replace(/#.*$/, '') : `${relative(dir, resolve(root ?? '.')) || '.'}/`;
 
-  const figures = await withDeck({ root, url }, async ({ page, size, play }) => {
+  const figures = await withDeck({ root, url }, async ({ page, size, scenes, play }) => {
     await page.setViewportSize(size);
+    const catalogIndex = new Map(scenes.map((id, i) => [id, i]));
     const items: string[] = [];
-    let scenes = 0;
     let step = 0;
     let previous: string | undefined;
     for await (const event of play({ fps: 1, transitions: false, scene })) {
       if (!('stop' in event)) continue;
       const { scene: id, beat } = event.stop;
       step = id === previous ? step + 1 : 0;
-      if (!step) scenes++;
       previous = id;
-      const file = `${String(scenes).padStart(2, '0')}_${safeSegment(id)}_${step}_${safeSegment(beat)}.png`;
+      const idx = catalogIndex.get(id) ?? 0;
+      const file = `${String(idx + 1).padStart(2, '0')}_${safeSegment(id)}_${step}_${safeSegment(beat)}.png`;
       await page.screenshot({ path: resolveInside(dir, file) });
       const hrefFile = escapeHtml(file);
-      const hrefDeck = `${escapeHtml(linkBase)}?debug=1#s${scenes - 1}.${step}`;
+      const hrefDeck = escapeHtml(buildPreviewLink(linkBase, idx, step));
       items.push(`<figure>
   <a href="${hrefFile}"><img src="${hrefFile}" alt="" loading="lazy" /></a>
   <figcaption><a href="${hrefDeck}">${escapeHtml(id)}/${escapeHtml(beat)}</a></figcaption>
@@ -115,7 +126,7 @@ ${figures.join('\n')}
 }
 
 export interface HandoffOptions extends DeckSource {
-  /** Directory that receives `{from}-{to}_{a,000..,z}.png` frames and `meta.json`. */
+  /** Empty directory (or a prior Explanim handoffs directory) receiving PNG frames and `meta.json`. */
   output: string;
   fps?: number;
   width?: number;
@@ -128,7 +139,63 @@ export interface HandoffRecord {
   frames: string[];
 }
 
-/** Capture the frame before, during and right after every scene transition in a deck. */
+interface HandoffManifest {
+  explanim: 'handoffs';
+  version: 1;
+  records: HandoffRecord[];
+}
+
+const isSingleFilename = (name: unknown): name is string =>
+  typeof name === 'string' &&
+  name.length > 0 &&
+  name !== '.' &&
+  name !== '..' &&
+  basename(name) === name &&
+  !name.includes('/') &&
+  !name.includes('\\');
+
+async function readPriorHandoffFiles(dir: string): Promise<Set<string>> {
+  if (!existsSync(dir)) return new Set();
+  const entries = await readdir(dir);
+  if (!entries.length) return new Set();
+  const metaPath = resolveInside(dir, 'meta.json');
+  if (!existsSync(metaPath)) {
+    throw new Error(
+      `Refusing to write handoffs into nonempty directory ${dir} without an Explanim manifest. Choose an empty directory.`,
+    );
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readFile(metaPath, 'utf8'));
+  } catch {
+    throw new Error(
+      `Refusing to write handoffs into nonempty directory ${dir} with an unreadable meta.json. Choose an empty directory.`,
+    );
+  }
+  const manifest = parsed as Partial<HandoffManifest> | null;
+  if (
+    !manifest ||
+    manifest.explanim !== 'handoffs' ||
+    manifest.version !== 1 ||
+    !Array.isArray(manifest.records)
+  ) {
+    throw new Error(
+      `Refusing to write handoffs into nonempty directory ${dir}: meta.json is not an Explanim handoffs manifest. Choose an empty directory.`,
+    );
+  }
+  const tracked = new Set<string>(['meta.json']);
+  for (const rec of manifest.records) {
+    if (!rec || !Array.isArray(rec.frames)) continue;
+    for (const frame of rec.frames) {
+      if (isSingleFilename(frame)) tracked.add(frame);
+    }
+  }
+  return tracked;
+}
+
+/** Capture the frame before, during and right after every scene transition in a deck.
+ * Stages frames in a temporary folder and replaces only previously tracked manifest files
+ * after a successful capture; refuses nonempty directories without an Explanim manifest. */
 export async function captureHandoffs({
   root,
   url,
@@ -138,40 +205,64 @@ export async function captureHandoffs({
 }: HandoffOptions): Promise<HandoffRecord[]> {
   const dir = resolve(output);
   assertSafeOutputDir(dir);
-  await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true });
+  const priorFiles = await readPriorHandoffFiles(dir);
+  const parent = dirname(dir);
+  await mkdir(parent, { recursive: true });
+  const staging = await mkdtemp(join(parent, '.explanim-handoffs-'));
 
-  const records = await withDeck({ root, url }, async ({ page, size, play }) => {
-    await page.setViewportSize({ width, height: Math.round((width * size.height) / size.width) });
-    const list: HandoffRecord[] = [];
-    let current: HandoffRecord | undefined;
-    let index = 0;
-    for await (const event of play({ fps, transitions: true })) {
-      if ('transition' in event) {
-        const { from, to, decisions } = event.transition;
-        const name = `${safeSegment(from)}-${safeSegment(to)}_a.png`;
-        await page.screenshot({ path: resolveInside(dir, name) });
-        current = {
-          from,
-          to,
-          decisions: decisions.map((d) => [d.key, d.mode] as const),
-          frames: [name],
-        };
-        list.push(current);
-        index = 0;
-      } else if ('stop' in event) {
-        current = undefined;
-      } else if ('copies' in event && current) {
-        const live = await page.evaluate(() => !document.querySelector('.scene-transition'));
-        const name = `${safeSegment(current.from)}-${safeSegment(current.to)}_${live ? 'z' : String(index++).padStart(3, '0')}.png`;
-        await page.screenshot({ path: resolveInside(dir, name) });
-        current.frames.push(name);
-        if (live) current = undefined;
+  try {
+    const records = await withDeck({ root, url }, async ({ page, size, play }) => {
+      await page.setViewportSize({ width, height: Math.round((width * size.height) / size.width) });
+      const list: HandoffRecord[] = [];
+      let current: { record: HandoffRecord; stem: string } | undefined;
+      let ordinal = 0;
+      let index = 0;
+      for await (const event of play({ fps, transitions: true })) {
+        if ('transition' in event) {
+          const { from, to, decisions } = event.transition;
+          ordinal++;
+          const stem = `${String(ordinal).padStart(2, '0')}_${safeSegment(from)}__to__${safeSegment(to)}`;
+          const name = `${stem}_a.png`;
+          await page.screenshot({ path: resolveInside(staging, name) });
+          const record: HandoffRecord = {
+            from,
+            to,
+            decisions: decisions.map((d) => [d.key, d.mode] as const),
+            frames: [name],
+          };
+          current = { record, stem };
+          list.push(record);
+          index = 0;
+        } else if ('stop' in event) {
+          current = undefined;
+        } else if ('copies' in event && current) {
+          const live = await page.evaluate(() => !document.querySelector('.scene-transition'));
+          const name = `${current.stem}_${live ? 'z' : String(index++).padStart(3, '0')}.png`;
+          await page.screenshot({ path: resolveInside(staging, name) });
+          current.record.frames.push(name);
+          if (live) current = undefined;
+        }
       }
-    }
-    return list;
-  });
+      return list;
+    });
 
-  await writeFile(resolveInside(dir, 'meta.json'), JSON.stringify(records, null, 2));
-  return records;
+    const manifest: HandoffManifest = { explanim: 'handoffs', version: 1, records };
+    await writeFile(resolveInside(staging, 'meta.json'), JSON.stringify(manifest, null, 2));
+
+    const nextFiles = new Set<string>(['meta.json']);
+    for (const record of records) {
+      for (const frame of record.frames) nextFiles.add(frame);
+    }
+
+    await mkdir(dir, { recursive: true });
+    for (const stale of priorFiles) {
+      if (!nextFiles.has(stale)) await rm(resolveInside(dir, stale), { force: true });
+    }
+    for (const file of nextFiles) {
+      await rename(resolveInside(staging, file), resolveInside(dir, file));
+    }
+    return records;
+  } finally {
+    await rm(staging, { recursive: true, force: true });
+  }
 }

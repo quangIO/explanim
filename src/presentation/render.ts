@@ -56,16 +56,27 @@ const EPS = 1e-6;
 
 /** Collect time intervals where any tween or callback in `timeline` can change the stage. */
 export function activeRanges(timeline: gsap.core.Timeline): ActiveRange[] {
-  if (typeof timeline.vars?.onUpdate === 'function') return [[0, Infinity]];
+  if (typeof timeline.vars?.onUpdate === 'function' || timeline.reversed()) return [[0, Infinity]];
   const ranges: ActiveRange[] = [];
   const walk = (item: gsap.core.Animation, offset: number, scale: number) => {
     const start = offset + item.startTime() / scale;
-    const total = item.totalDuration();
-    const end = Number.isFinite(total) ? start + total / scale : Infinity;
+    const ts = item.timeScale();
+    if (!Number.isFinite(ts) || ts <= 0 || item.repeat() < 0) {
+      ranges.push([start, Infinity]);
+      return;
+    }
+    const rawEnd = item.endTime(true);
+    if (!Number.isFinite(rawEnd)) {
+      ranges.push([start, Infinity]);
+      return;
+    }
+    const end = Math.max(start, offset + rawEnd / scale);
     if ('getChildren' in item && typeof item.getChildren === 'function') {
       const group = item as gsap.core.Timeline;
       if (group.repeat() === 0 && !group.reversed() && typeof group.vars?.onUpdate !== 'function') {
-        const inner = scale * (group.timeScale() || 1);
+        if (typeof group.vars?.onStart === 'function') ranges.push([start, start]);
+        if (typeof group.vars?.onComplete === 'function') ranges.push([end, end]);
+        const inner = scale * ts;
         for (const child of group.getChildren(false, true, true)) walk(child, start, inner);
         return;
       }
@@ -107,9 +118,78 @@ function* sample(
   }
 }
 
-async function ready(root: HTMLElement) {
-  const images = Array.from(root.querySelectorAll('img'));
-  await Promise.all(images.map((image) => image.decode()));
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+function svgImageHref(image: SVGImageElement): string {
+  return (
+    image.getAttribute('href') ??
+    image.getAttributeNS(XLINK_NS, 'href') ??
+    image.href?.baseVal ??
+    ''
+  ).trim();
+}
+
+function recordImageAssets(container: ParentNode | null, assets?: Set<string>) {
+  if (!container || !assets) return;
+  for (const img of container.querySelectorAll('img')) {
+    const raw = (img.currentSrc || img.getAttribute('src') || '').trim();
+    if (!raw || raw.startsWith('#') || raw.startsWith('data:')) continue;
+    try {
+      assets.add(new URL(raw, location.href).href);
+    } catch {
+      assets.add(raw);
+    }
+  }
+  for (const img of container.querySelectorAll<SVGImageElement>('image')) {
+    const raw = svgImageHref(img);
+    if (!raw || raw.startsWith('#') || raw.startsWith('data:')) continue;
+    try {
+      assets.add(new URL(raw, location.href).href);
+    } catch {
+      assets.add(raw);
+    }
+  }
+}
+
+async function decodeSvgImage(image: SVGImageElement, sceneId: string): Promise<void> {
+  const raw = svgImageHref(image);
+  if (!raw || raw.startsWith('#')) return;
+  const resolved = new URL(raw, location.href).href;
+  const probe = new Image();
+  const cross = image.getAttribute('crossorigin');
+  if (cross !== null) probe.crossOrigin = cross;
+  probe.src = resolved;
+  try {
+    await probe.decode();
+  } catch (error) {
+    throw new Error(`Failed to load SVG image in scene "${sceneId}": ${raw}`, { cause: error });
+  }
+}
+
+async function ready(root: HTMLElement, sceneId: string, assets?: Set<string>) {
+  const htmlImages = Array.from(root.querySelectorAll('img'));
+  await Promise.all(
+    htmlImages.map(async (image) => {
+      const raw = (image.currentSrc || image.getAttribute('src') || image.src || '').trim();
+      if (!raw) return;
+      try {
+        await image.decode();
+      } catch (error) {
+        throw new Error(`Failed to load image in scene "${sceneId}": ${raw}`, { cause: error });
+      }
+      if (!image.complete || image.naturalWidth === 0) {
+        throw new Error(`Failed to load image in scene "${sceneId}": ${raw}`);
+      }
+    }),
+  );
+  const svgImages = Array.from(root.querySelectorAll<SVGImageElement>('image'));
+  if (svgImages.length) {
+    await Promise.all(svgImages.map((image) => decodeSvgImage(image, sceneId)));
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  }
+  recordImageAssets(root, assets);
   // Force layout so newly inserted text starts loading its fonts before we measure a handoff.
   root.getBoundingClientRect();
   await document.fonts.ready;
@@ -235,14 +315,10 @@ export function mountRenderer(
     scenes.map((scene) => ({ id: scene.id, title: scene.title, chapter: scene.chapter })),
   );
 
-  async function* frames({
-    scene: id,
-    leadIn = false,
-    priorScene,
-    fps,
-    hold,
-    transitions,
-  }: RenderTiming): AsyncGenerator<RenderEvent, void> {
+  async function* runFrames(
+    { scene: id, leadIn = false, priorScene, fps, hold, transitions }: RenderTiming,
+    assets?: Set<string>,
+  ): AsyncGenerator<RenderEvent, void> {
     if (new Set(scenes.map((scene) => scene.id)).size !== scenes.length)
       throw new Error('Video scene identities must be unique');
     const selected = id === undefined ? scenes : scenes.filter((scene) => scene.id === id);
@@ -290,13 +366,13 @@ export function mountRenderer(
                 : start;
           await seekVideo(video, end);
         } else {
-          await ready(root);
+          await ready(root, prevScene.id, assets);
           for (let i = 0; i < prevScene.steps; i++) {
             const to = prevTl.labels[`step${i}`];
             if (!Number.isFinite(to)) throw new Error(`Missing or out-of-order label step${i}`);
             prevTl.time(to, false);
           }
-          await ready(root);
+          await ready(root, prevScene.id, assets);
         }
         previous = { id: prevScene.id, board: captureScene(prevStage.svg, prevStage.dom) };
       } finally {
@@ -371,7 +447,7 @@ export function mountRenderer(
           continue;
         }
 
-        await ready(root);
+        await ready(root, scene.id, assets);
         if (previous) {
           yield { subtitles: false };
           const decisions: ContinuityDecision[] = [];
@@ -507,13 +583,18 @@ export function mountRenderer(
       size += value.length;
       if (size >= 2_000_000) await flush();
     };
-    for await (const event of frames(timing)) {
+    const assets = new Set<string>();
+    for await (const event of runFrames(timing, assets)) {
       await push(JSON.stringify(event));
       const isCapture = typeof event === 'number' || event === 'auto';
       if (isCapture) {
         await push(root.innerHTML);
+        recordImageAssets(root, assets);
         const portal = document.querySelector('.scene-transition');
-        if (portal) await push(portal.innerHTML);
+        if (portal) {
+          await push(portal.innerHTML);
+          recordImageAssets(portal, assets);
+        }
         const canvas = snapshotCanvasState(root);
         if (canvas) await push(canvas);
         const video = root.querySelector('video');
@@ -524,6 +605,16 @@ export function mountRenderer(
         }
       }
     }
+    for (const assetUrl of [...assets].sort()) {
+      try {
+        const res = await fetch(assetUrl, { cache: 'no-store' });
+        if (!res.ok || res.type === 'opaque') return null;
+        const hash = toHex(await crypto.subtle.digest('SHA-256', await res.arrayBuffer()));
+        await push(`asset:${assetUrl}=${hash}`);
+      } catch {
+        return null;
+      }
+    }
     await flush();
     return rolling;
   }
@@ -532,7 +623,7 @@ export function mountRenderer(
     size: dimensions,
     scenes: scenes.map((scene) => scene.id),
     catalog,
-    frames,
+    frames: (timing) => runFrames(timing),
     digest,
   };
 }

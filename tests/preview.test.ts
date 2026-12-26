@@ -12,8 +12,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { assertSafeOutputDir, escapeHtml, safeSegment } from '../src/relay/preview.js';
+import {
+  assertSafeOutputDir,
+  buildPreviewLink,
+  captureHandoffs,
+  escapeHtml,
+  safeSegment,
+} from '../src/relay/preview.js';
 
 describe('preview output hardening', () => {
   it('escapes HTML syntax characters for generated gallery markup', () => {
@@ -40,5 +49,44 @@ describe('preview output hardening', () => {
     expect(() => assertSafeOutputDir('/tmp/work', cwd, home)).toThrow(/unsafe output directory/i);
     expect(() => assertSafeOutputDir('/tmp/handoffs', cwd, home)).not.toThrow();
     expect(() => assertSafeOutputDir('/tmp/work/project/out', cwd, home)).not.toThrow();
+  });
+
+  it('builds gallery debug links using catalog index without duplicating ? or debug', () => {
+    expect(buildPreviewLink('../', 0, 0)).toBe('../?debug=1#s0.0');
+    expect(buildPreviewLink('http://127.0.0.1:5173/case?case=gallery', 3, 0)).toBe(
+      'http://127.0.0.1:5173/case?case=gallery&debug=1#s3.0',
+    );
+    expect(buildPreviewLink('http://127.0.0.1:5173/case?debug=1#old', 2, 1)).toBe(
+      'http://127.0.0.1:5173/case?debug=1#s2.1',
+    );
+    expect(buildPreviewLink('http://127.0.0.1:5173/case?case=a&debug', 1, 2)).toBe(
+      'http://127.0.0.1:5173/case?case=a&debug#s1.2',
+    );
+  });
+
+  it('refuses nonempty handoff destinations without a valid Explanim manifest', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'explanim-preview-test-'));
+    try {
+      const marker = join(dir, 'other.txt');
+      await writeFile(marker, 'keep me', 'utf8');
+      await expect(captureHandoffs({ output: dir, url: 'http://127.0.0.1:1/' })).rejects.toThrow(
+        /nonempty directory/i,
+      );
+      expect(await readFile(marker, 'utf8')).toBe('keep me');
+
+      await writeFile(join(dir, 'meta.json'), '{not-json', 'utf8');
+      await expect(captureHandoffs({ output: dir, url: 'http://127.0.0.1:1/' })).rejects.toThrow(
+        /unreadable meta\.json/i,
+      );
+      expect(await readFile(marker, 'utf8')).toBe('keep me');
+
+      await writeFile(join(dir, 'meta.json'), JSON.stringify([]), 'utf8');
+      await expect(captureHandoffs({ output: dir, url: 'http://127.0.0.1:1/' })).rejects.toThrow(
+        /not an Explanim handoffs manifest/i,
+      );
+      expect(await readFile(marker, 'utf8')).toBe('keep me');
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -12,6 +12,7 @@ import {
   encodeSegment,
   formatChapters,
   formatFromPath,
+  hasVideoFilterFlag,
   segmentExtension,
   type Chapter,
   type Encoding,
@@ -228,6 +229,7 @@ function captureStream(
     hold?: number;
     transitions: boolean;
     subtitles: boolean | 'files' | 'burn';
+    allowEmpty?: boolean;
     signal?: AbortSignal;
     onChunk: (copies: number) => void;
   },
@@ -253,7 +255,8 @@ function captureStream(
         options.onChunk(event.copies);
       }
     }
-    if (!result.frames) throw new Error('The deck has no frames. Set a hold or add motion.');
+    if (!result.frames && !options.allowEmpty)
+      throw new Error('The deck has no frames. Set a hold or add motion.');
   }
   return { frames: images(), result };
 }
@@ -291,6 +294,11 @@ export async function renderVideo({
     throw new Error('MP4 does not support alpha transparency. Use .webm, .mov, or .gif.');
   if (audio !== undefined && format === 'gif')
     throw new Error('GIF output does not support audio.');
+  if (subtitles === 'burn' && hasVideoFilterFlag(videoArgs)) {
+    throw new Error(
+      'Cannot combine subtitles: "burn" with a custom video filter flag in videoArgs. Remove -vf/-filter:v or use subtitles: "files".',
+    );
+  }
   if (audio !== undefined && !existsSync(audio)) throw new Error(`Audio not found: ${audio}`);
   if (concurrency !== undefined && (!Number.isSafeInteger(concurrency) || concurrency < 1))
     throw new Error('Use a positive integer for concurrency');
@@ -400,7 +408,7 @@ export async function renderVideo({
           timescale,
         };
         const configKey = JSON.stringify({
-          v: 1,
+          v: 2,
           format,
           width: w,
           height: h,
@@ -416,9 +424,13 @@ export async function renderVideo({
           captureParams,
           subtitles: Boolean(subtitles),
         });
-        const segments = sceneIds.map((_, i) =>
+        const segments: (string | null)[] = sceneIds.map((_, i) =>
           join(temp, `seg-${String(i).padStart(4, '0')}.${ext}`),
         );
+        async function* prepend(first: Buffer, rest: AsyncGenerator<Buffer, void>) {
+          yield first;
+          yield* rest;
+        }
         const results: StreamResult[] = new Array(sceneIds.length);
         let cached = 0;
         let nextIndex = 0;
@@ -457,10 +469,20 @@ export async function renderVideo({
                   .slice(0, 32);
                 const cachedSeg = join(cacheRoot, `${cacheKey}.${ext}`);
                 const cachedMeta = join(cacheRoot, `${cacheKey}.json`);
-                if (existsSync(cachedSeg) && existsSync(cachedMeta)) {
+                if (existsSync(cachedMeta)) {
                   try {
                     const meta = JSON.parse(await readFile(cachedMeta, 'utf8')) as StreamResult;
-                    if (Number.isSafeInteger(meta.frames) && meta.frames > 0) {
+                    if (Number.isSafeInteger(meta.frames) && meta.frames === 0) {
+                      segments[index] = null;
+                      results[index] = meta;
+                      cached++;
+                      continue;
+                    }
+                    if (
+                      Number.isSafeInteger(meta.frames) &&
+                      meta.frames > 0 &&
+                      existsSync(cachedSeg)
+                    ) {
                       segments[index] = cachedSeg;
                       results[index] = meta;
                       cached++;
@@ -482,18 +504,26 @@ export async function renderVideo({
               hold,
               transitions,
               subtitles,
+              allowEmpty: true,
               signal,
               onChunk,
             });
-            await encodeSegment(segments[index], segmentEncoding, frames);
+            const first = await frames.next();
+            if (first.done) {
+              segments[index] = null;
+            } else {
+              await encodeSegment(segments[index]!, segmentEncoding, prepend(first.value, frames));
+            }
             results[index] = result;
 
             if (cacheRoot && cacheKey) {
               const stamp = `${process.pid}-${index}-${Date.now()}`;
-              const tmpSeg = join(cacheRoot, `${cacheKey}.${ext}.tmp-${stamp}`);
               const tmpMeta = join(cacheRoot, `${cacheKey}.json.tmp-${stamp}`);
-              await copyFile(segments[index], tmpSeg);
-              await rename(tmpSeg, join(cacheRoot, `${cacheKey}.${ext}`));
+              if (segments[index]) {
+                const tmpSeg = join(cacheRoot, `${cacheKey}.${ext}.tmp-${stamp}`);
+                await copyFile(segments[index]!, tmpSeg);
+                await rename(tmpSeg, join(cacheRoot, `${cacheKey}.${ext}`));
+              }
               await writeFile(tmpMeta, JSON.stringify(result));
               await rename(tmpMeta, join(cacheRoot, `${cacheKey}.json`));
             }
@@ -528,8 +558,10 @@ export async function renderVideo({
               });
             totalFrames += result.frames;
           }
+          if (!totalFrames) throw new Error('The deck has no frames. Set a hold or add motion.');
+          const nonEmpty = segments.filter((seg): seg is string => seg !== null);
           const chapters = buildChapters(stops, firstDeck.catalog);
-          const files = await concatSegments(file, temp, segments, {
+          const files = await concatSegments(file, temp, nonEmpty, {
             encoding: { ...baseEncoding, timescale },
             audio,
             seconds: totalFrames / fps,

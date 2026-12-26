@@ -84,7 +84,7 @@ console.log(video.output, video.frames, video.duration);
 | `codec`       | Format default        | Override the FFmpeg video encoder (for example `h264_nvenc`, `h264_videotoolbox`, `libx265`).                                           |
 | `crf`         | Format default        | Quality factor forwarded as `-crf`.                                                                                                     |
 | `preset`      | Format default        | Encoder speed preset forwarded as `-preset`.                                                                                            |
-| `videoArgs`   | None                  | Extra FFmpeg output flags appended after codec options.                                                                                 |
+| `videoArgs`   | None                  | Extra FFmpeg output flags appended after codec options. Cannot pass `-vf` or other video filter flags with `subtitles: 'burn'`.         |
 | `fps`         | `60` or `24`          | Integer frame rate from 1 to 240. The default follows `quality`.                                                                        |
 | `hold`        | Reading time          | Set a fixed pause in seconds for stops without their own hold.                                                                          |
 | `transitions` | `true`                | Set to `false` to cut directly between slides.                                                                                          |
@@ -116,7 +116,7 @@ Pass `pages: 'final'` (default) for one page per completed slide or `'beats'` fo
 
 ### Command-line interface
 
-When installed as a package, `explanim` provides `init`, `render`, `pdf`, `timing`, `audit`, `preview`, and `handoffs`. Run `explanim --help` or `explanim <command> --help` for flags. `explanim init my-talk` scaffolds a minimal starter project, and `explanim render --output out.mp4 --cache-dir .cache --chapters --chapters-out chapters.txt` runs cached export with embedded chapters and a timestamp file.
+When installed as a package, `explanim` provides `init`, `render`, `pdf`, `timing`, `audit`, `preview`, and `handoffs`. Run `explanim --help` or `explanim <command> --help` for flags. `explanim handoffs` requires an empty directory or a prior Explanim handoffs folder and replaces only previously tracked files after a successful capture. `explanim init my-talk` scaffolds a minimal starter project, and `explanim render --output out.mp4 --cache-dir .cache --chapters --chapters-out chapters.txt` runs cached export with embedded chapters and a timestamp file.
 
 ### Subtitles
 

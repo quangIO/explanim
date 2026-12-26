@@ -427,7 +427,9 @@ async function runHandoffs(args: string[]) {
   });
   if (values.help) {
     console.log(
-      'Usage: explanim handoffs --out <dir> [--root dir] [--url url] [--fps n] [--width px]',
+      'Usage: explanim handoffs --out <dir> [--root dir] [--url url] [--fps n] [--width px]\n\n' +
+        'Requires an empty directory or an existing Explanim handoffs directory; previously\n' +
+        'tracked frame files are replaced only after a successful capture.',
     );
     return;
   }

@@ -20,9 +20,11 @@ import {
   chaptersMetadata,
   formatChapters,
   formatFromPath,
+  hasVideoFilterFlag,
   runFfmpeg,
   segmentExtension,
 } from '../src/relay/encode.js';
+import { renderVideo } from '../src/relay/render.js';
 import {
   assembleNarration,
   cueTimesFromWords,
@@ -43,6 +45,27 @@ describe('export format and chapter helpers', () => {
     expect(() => formatFromPath('out/clip.avi')).toThrow(/mp4, \.webm, \.mov, or \.gif/i);
     expect(segmentExtension('gif')).toBe('mkv');
     expect(segmentExtension('mp4')).toBe('mp4');
+  });
+
+  it('rejects combining burned subtitles with custom video filter flags', async () => {
+    for (const flag of ['-vf', '-filter', '-filter:v', '-filter:v:0', '-filter_complex', '-lavfi'])
+      expect(hasVideoFilterFlag([flag, 'hflip'])).toBe(true);
+    expect(hasVideoFilterFlag(['-af', 'volume=0.5', '-filter:a', 'loudnorm'])).toBe(false);
+    expect(hasVideoFilterFlag(undefined)).toBe(false);
+
+    const dir = await mkdtemp(join(tmpdir(), 'explanim-burn-test-'));
+    try {
+      await expect(
+        renderVideo({
+          output: join(dir, 'out.mp4'),
+          url: 'http://127.0.0.1:1/',
+          subtitles: 'burn',
+          videoArgs: ['-vf', 'hflip'],
+        }),
+      ).rejects.toThrow(/cannot combine subtitles: "burn"/i);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('formats FFMETADATA1 chapters with escaping and YouTube timestamps', () => {

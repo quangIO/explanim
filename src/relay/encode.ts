@@ -145,6 +145,19 @@ const escapeFilterPath = (file: string) =>
     .replace(/'/g, "\\'")
     .replace(/([[\]])/g, '\\$1');
 
+export function hasVideoFilterFlag(args?: readonly string[]): boolean {
+  if (!args) return false;
+  return args.some(
+    (flag) =>
+      flag === '-vf' ||
+      flag === '-filter' ||
+      flag === '-filter:v' ||
+      flag.startsWith('-filter:v:') ||
+      flag === '-filter_complex' ||
+      flag === '-lavfi',
+  );
+}
+
 function codecArgs(
   encoding: Encoding,
   { forSegment = false, extraFilter = '', skipColorConvert = false } = {},
@@ -152,7 +165,12 @@ function codecArgs(
   const format = encoding.format ?? 'mp4';
   const transparent = Boolean(encoding.transparent);
   const extra = encoding.videoArgs ? [...encoding.videoArgs] : [];
-  const hasCustomVf = extra.includes('-vf') || extra.includes('-filter:v');
+  const hasCustomVf = hasVideoFilterFlag(extra);
+  if (extraFilter && hasCustomVf) {
+    throw new Error(
+      'Cannot combine burned subtitles with a custom video filter flag in videoArgs. Remove -vf/-filter:v or use subtitles: "files".',
+    );
+  }
   const filters: string[] = [];
 
   if (format === 'gif') {
