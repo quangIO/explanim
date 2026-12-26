@@ -462,7 +462,6 @@ function backdrop({ el, box, halo, order }: Label, view: StageView): number[] {
 /** Text that is hard to read against what is behind it, and marks that barely show. */
 function* faint(view: StageView) {
   for (const label of view.labels) {
-    if (label.el.closest('[data-dim="true"]')) continue;
     const ground = backdrop(label, view);
     const least = Math.min(...inks(label.el).map((ink) => contrast(ink.color, ink.alpha, ground)));
     const need = (label.size ?? 0) < LARGE_TEXT ? TEXT_CONTRAST : LARGE_TEXT_CONTRAST;

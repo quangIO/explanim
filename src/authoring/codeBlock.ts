@@ -319,6 +319,7 @@ export function createCodeBlock(
   if (carry) applyCarry(root, carry);
   if (title) root.append(h('div', { class: 'story-code-title' }, title));
   const body = h('div', { class: 'story-code-body' });
+  body.dataset.auditIgnore = 'raw-math dot-separator em-dash';
   root.append(body);
   stage.dom.append(root);
 
@@ -337,8 +338,13 @@ export function createCodeBlock(
     const removed = new Set(currentMarks.removed ?? []);
     const highlight = currentMarks.highlight ?? {};
     for (const [num, row] of rows) {
-      if (focused && !focused.has(num)) row.dataset.dim = 'true';
-      else delete row.dataset.dim;
+      if (focused && !focused.has(num)) {
+        row.dataset.dim = 'true';
+        row.dataset.auditIgnore = 'contrast';
+      } else {
+        delete row.dataset.dim;
+        delete row.dataset.auditIgnore;
+      }
       if (added.has(num)) row.dataset.diff = 'added';
       else if (removed.has(num)) row.dataset.diff = 'removed';
       else delete row.dataset.diff;
@@ -359,7 +365,11 @@ export function createCodeBlock(
     body.replaceChildren();
     rows.clear();
     const maxNum = entries.reduce((m, e) => Math.max(m, e.number), startLine);
-    root.style.setProperty('--code-gutter', `${Math.max(2, String(maxNum).length) + 0.6}ch`);
+    const hasPrefix = entries.some((e) => Boolean(e.prefix));
+    root.style.setProperty(
+      '--code-gutter',
+      `${Math.max(2, String(maxNum).length) + (hasPrefix ? 1.4 : 0.6)}ch`,
+    );
     for (const entry of entries) {
       const row = h('div', { class: 'story-code-line' });
       row.dataset.line = String(entry.number);

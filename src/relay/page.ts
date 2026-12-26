@@ -174,13 +174,20 @@ export async function openDeck<T>(
   address: string,
   work: (deck: OpenDeck) => Promise<T>,
   viewport?: StageSize,
+  signal?: AbortSignal,
 ): Promise<T> {
+  if (signal?.aborted) throw new Error('Render aborted', { cause: signal.reason });
   const browser = await launchBrowser();
+  const onAbort = () => {
+    void browser.close().catch(() => {});
+  };
+  signal?.addEventListener('abort', onAbort, { once: true });
   try {
     const page = await browser.newPage({ reducedMotion: 'no-preference', viewport });
     return await work(await open(page, new URL(address)));
   } finally {
-    await browser.close();
+    signal?.removeEventListener('abort', onAbort);
+    await browser.close().catch(() => {});
   }
 }
 

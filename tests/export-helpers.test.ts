@@ -26,6 +26,7 @@ import {
 import {
   assembleNarration,
   cueTimesFromWords,
+  formatTimingModule,
   importWordAlignment,
   measureClip,
   parseMarkedLine,
@@ -100,6 +101,22 @@ describe('narration alignment import and FFmpeg helpers', () => {
       [0.5, 1.25],
       [3.0, 3.8],
     ]);
+  });
+
+  it('safely quotes apostrophes and special characters in formatTimingModule', () => {
+    const ts = formatTimingModule([
+      {
+        key: "it's/a\\b",
+        hold: 1.5,
+        cues: { 'next-up': 0.8 },
+        startSec: 0,
+        endSec: 2,
+        speechStartSec: 0.2,
+        speechEndSec: 1.1,
+        subtitle: 'ok',
+      },
+    ]);
+    expect(ts).toContain(String.raw`"it's/a\\b": { hold: 1.5, cues: { "next-up": 0.8 } }`);
   });
 
   it('measures pauses and assembles delayed clips with a music bed', async () => {

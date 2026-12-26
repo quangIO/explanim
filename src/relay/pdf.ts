@@ -54,6 +54,10 @@ export async function renderPdf({
   const filter = scene !== undefined ? [scene] : scenes;
   return withServer({ url, root }, async (address) => {
     const browser = await launchBrowser();
+    const onAbort = () => {
+      void browser.close().catch(() => {});
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
     const dir = dirname(file);
     await mkdir(dir, { recursive: true });
     const temp = await mkdtemp(join(dir, '.explanim-pdf-'));
@@ -115,7 +119,8 @@ export async function renderPdf({
       await rename(tempPdf, file);
       return { output: file, pages: meta.count, width: meta.width, height: meta.height };
     } finally {
-      await browser.close();
+      signal?.removeEventListener('abort', onAbort);
+      await browser.close().catch(() => {});
       await rm(temp, { recursive: true, force: true });
     }
   });

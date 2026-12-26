@@ -226,10 +226,10 @@ export function narrationSubtitles(plan: readonly PlannedLine[], lingerSec = 0.1
 export function formatTimingModule(plan: readonly PlannedLine[]): string {
   const rows = plan.map(({ key, hold, cues }) => {
     const pairs = Object.entries(cues)
-      .map(([name, sec]) => `${name}: ${sec}`)
+      .map(([name, sec]) => `${JSON.stringify(name)}: ${sec}`)
       .join(', ');
     const body = pairs ? `{ ${pairs} }` : '{}';
-    return `  '${key}': { hold: ${hold}, cues: ${body} },`;
+    return `  ${JSON.stringify(key)}: { hold: ${hold}, cues: ${body} },`;
   });
   return [
     '/** When each line is spoken, in seconds from the start of its stop. `hold` is what is left of the',

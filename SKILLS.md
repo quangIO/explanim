@@ -49,7 +49,7 @@ Technical videos lose viewers in jumps between ideas, not because an individual 
   - _Sequential prose:_ Headings and captions swap sequentially by default so two are never readable on top of each other.
   - _Quiet closing notes:_ Fade secondary notes (citations or further-reading links) in _after_ the final spoken word finishes, during the ending hold.
 - **Choose the right package boundary:**
-  - Core shapes, `track`, `plot` (`bar`, `step`, `band`), `shift`, `strip`, `table`, `region`, `lerpRegion`: `explanim`.
+  - Core shapes, `image`, `track`, `plot` (`bar`, `step`, `band`), `shift`, `strip`, `table`, `code`, `indicate`, `camera`, `region`, `lerpRegion`: `explanim`.
   - TeX formulas and inline math: `explanim/math` (`mathLabel`, `richLabel`, `richCaption`).
   - Optional reusable helpers: `explanim/extras` (`createPairedTracks`, `createBookSpine`, `packSpans`, `createBookmark`, `createPatternBar`, `scatterPoints`, `placeInBox`, `seededRandom`) and `explanim/icons` (`drawIcon`, `ICONS`).
   - Deck-specific illustrations stay in the deck folder. Only move a helper into the library when its inputs can express a second caller without branching on a slide ID.
@@ -86,7 +86,7 @@ node scripts/handoffs.mjs --root <deck> --out /tmp/handoffs
 pnpm check
 ```
 
-In an installed package outside a source checkout, call `auditDeck` (`explanim/audit`) and `renderPreviews` / `captureHandoffs` (`explanim/render`) directly from Node instead of `scripts/*.mjs`.
+In an installed package outside a source checkout, run the `explanim` CLI (`audit`, `preview`, `handoffs`, `render`, `pdf`, `timing`, `init`) or call the corresponding functions directly from `explanim/audit` and `explanim/render`.
 
 Also check:
 

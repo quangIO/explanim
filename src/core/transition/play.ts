@@ -118,7 +118,9 @@ export function playSceneTransition(
 ): SceneTransition {
   const kind = typeof spec === 'string' ? spec : (spec?.kind ?? 'auto');
   const customDuration = typeof spec === 'object' ? spec.duration : undefined;
-  if (kind === 'cut') {
+  if (customDuration !== undefined && (!Number.isFinite(customDuration) || customDuration < 0))
+    throw new Error('Transition duration must be a nonnegative number');
+  if (kind === 'cut' || customDuration === 0) {
     return {
       duration: 0,
       sample() {},
@@ -240,7 +242,7 @@ export function playSceneTransition(
       );
     } else if (kind === 'fade-black') {
       const half = 0.35;
-      portal.style.background = 'var(--bg, #000)';
+      portal.style.background = '#000';
       timeline.to(outgoingContext, { opacity: 0, duration: half, ease: 'power1.in' }, 0);
       timeline.fromTo(
         incomingContext,

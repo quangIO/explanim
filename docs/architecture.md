@@ -4,20 +4,20 @@ A slide describes what changes. A visual owns the nodes that show it. The deck d
 
 ## Source map
 
-| Directory under `src/` | Responsibility                                                                             |
-| ---------------------- | ------------------------------------------------------------------------------------------ |
-| `core/`                | Scene contracts, stage, GSAP clock, navigation, resource lifecycle                         |
-| `core/transition/`     | Capture visible objects, compare SVG paint, hold a frame during setup and play the handoff |
-| `authoring/`           | `createSlide`, the scene builder, storyboard composition, diagram components and layout    |
-| `motion/`              | Model interpolation, label copies, path motion, reveals and presenter stops                |
-| `theme/`               | Editorial and cinema frames, type, color and stroke tokens, local fonts                    |
-| `svg/`                 | Specialized widgets built on `BasePrimitive`                                               |
-| `extras/`              | Optional icons, scatter helpers, book spines, bookmarks, pattern bars and paired tracks    |
-| `math/`                | TeX rendering, fitting and semantic equation motion                                        |
-| `presentation/`        | Fitting, presenter, print, pen, video and remote clients                                   |
-| `relay/`               | Node adapters for remote control, Vite, FFmpeg export, previews, narration and the audit   |
-| `devtools/`            | Development-only inspector, overlays and the lint rules                                    |
-| `integrations/`        | Optional Three.js and MapLibre adapters                                                    |
+| Directory under `src/` | Responsibility                                                                                |
+| ---------------------- | --------------------------------------------------------------------------------------------- |
+| `core/`                | Scene contracts, stage, GSAP clock, navigation, resource lifecycle                            |
+| `core/transition/`     | Capture visible objects, compare SVG paint, hold a frame during setup and play the handoff    |
+| `authoring/`           | `createSlide`, the scene builder, storyboard composition, diagram components and layout       |
+| `motion/`              | Model interpolation, label copies, path motion, reveals and presenter stops                   |
+| `theme/`               | Editorial, cinema, portrait and square frames, dark and light tokens, local fonts             |
+| `svg/`                 | Specialized widgets built on `BasePrimitive`                                                  |
+| `extras/`              | Optional icons, scatter helpers, book spines, bookmarks, pattern bars and paired tracks       |
+| `math/`                | TeX rendering, fitting and semantic equation motion                                           |
+| `presentation/`        | Fitting, presenter, print, pen, video and remote clients                                      |
+| `relay/`               | Node adapters for remote control, Vite, FFmpeg/PDF export, previews, narration, audit and CLI |
+| `devtools/`            | Development-only inspector, overlays and the lint rules                                       |
+| `integrations/`        | Optional Three.js and MapLibre adapters                                                       |
 
 The entry points are listed in `package.json`. Keep core imports inside core except for GSAP. The example consumes the public API. Keep lesson content, assets and layout decisions with their author. Move a component into the library when its inputs can express a second use without branching on a slide ID.
 
@@ -33,7 +33,7 @@ A primitive implements `build()`, `initial()` and `render()`. Its `to()` returns
 
 ## Frame-by-frame rendering
 
-The Node entry `explanim/render` opens `?view=render` in Chromium. The browser builds each scene once on a paused timeline. It advances to successive frame times and requests a fixed number of copies or an automatic pause. Holds reuse the endpoint image. Scene handoffs use the same transition code as live playback. Frames stream to FFmpeg with backpressure, and the completed file is moved into place after the encoder exits successfully.
+The Node entry `explanim/render` opens `?view=render` in Chromium. The browser builds each scene once on a paused timeline. It advances to successive frame times and requests a fixed number of copies or an automatic pause. Holds and quiet zero-activity intervals reuse the previous image via `{ repeat }` events. Scene handoffs use the same transition code as live playback (or a per-scene `transition` override). Multi-scene decks render across separate Chromium processes sharing one Vite server, optionally reusing SHA-256-keyed segments from `cacheDir`, then concatenate without re-encoding before moving the finished file into place.
 
 `relay/page.ts` owns the browser and yields one stream of frames, cues, handoffs and stops. The video, the timing measurement and the audit each read that stream, so a stop means the same thing in all three.
 

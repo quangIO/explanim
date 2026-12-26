@@ -244,12 +244,13 @@ async function runRender(args: string[]) {
       root: values.root,
       url: values.url,
       scene: values.scene,
-      scenes: values.scenes
-        ? values.scenes
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean)
-        : undefined,
+      scenes:
+        values.scenes !== undefined
+          ? values.scenes
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : undefined,
       format,
       width: intOpt('width', values.width),
       quality,
@@ -312,12 +313,13 @@ async function runPdf(args: string[]) {
     url: values.url,
     pages: values.pages,
     scene: values.scene,
-    scenes: values.scenes
-      ? values.scenes
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : undefined,
+    scenes:
+      values.scenes !== undefined
+        ? values.scenes
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined,
   });
   console.log(`${result.output}: ${result.pages} pages (${result.width}x${result.height})`);
 }
@@ -347,12 +349,13 @@ async function runTiming(args: string[]) {
     root: values.root,
     url: values.url,
     scene: values.scene,
-    scenes: values.scenes
-      ? values.scenes
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : undefined,
+    scenes:
+      values.scenes !== undefined
+        ? values.scenes
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined,
     fps: intOpt('fps', values.fps),
     hold: numOpt('hold', values.hold),
     transitions: !values['no-transitions'],

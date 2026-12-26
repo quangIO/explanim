@@ -35,6 +35,9 @@
   --stroke-strong: 2.5;
   --sans: 'Jost', system-ui, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --code-bg: var(--surface-deep);
+  --code-header-bg: var(--surface);
+  --code-tint: 8%;
 }
 
 /* Opt-in high-contrast light theme. Every tone meets WCAG AAA (>= 7:1) on --bg and --surface. */
@@ -54,6 +57,9 @@
   --danger: #961a10;
   --good: #095427;
   --violet: #522296;
+  --code-bg: var(--surface);
+  --code-header-bg: var(--surface-deep);
+  --code-tint: 10%;
   color: var(--ink);
   background: var(--bg);
 }
@@ -235,7 +241,7 @@ body:has(> .explanim),
   flex-direction: column;
   border: calc(var(--stroke-base) * 1px) solid var(--rule-strong);
   border-radius: 6px;
-  background: var(--surface);
+  background: var(--code-bg);
   overflow: hidden;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
@@ -243,7 +249,7 @@ body:has(> .explanim),
 }
 .story-code-title {
   padding: 7px 14px;
-  background: var(--surface-deep);
+  background: var(--code-header-bg);
   color: var(--muted);
   font: 500 14px/1.2 var(--sans);
   letter-spacing: 0.02em;
@@ -265,15 +271,15 @@ body:has(> .explanim),
   opacity: var(--code-dim, 0.34);
 }
 .story-code-line[data-diff='added'] {
-  background: color-mix(in srgb, var(--good) 10%, transparent);
+  background: color-mix(in srgb, var(--good) var(--code-tint), transparent);
   box-shadow: inset 3px 0 0 var(--good);
 }
 .story-code-line[data-diff='removed'] {
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  background: color-mix(in srgb, var(--danger) var(--code-tint), transparent);
   box-shadow: inset 3px 0 0 var(--danger);
 }
 .story-code-line[data-highlight] {
-  background: color-mix(in srgb, var(--highlight) 14%, transparent);
+  background: color-mix(in srgb, var(--highlight) var(--code-tint), transparent);
   box-shadow: inset 3px 0 0 var(--highlight);
 }
 .story-code-num {

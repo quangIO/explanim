@@ -474,7 +474,20 @@ export function mountRenderer(
 
   async function digest(timing: RenderTiming): Promise<string | null> {
     if (typeof crypto === 'undefined' || !crypto.subtle) return null;
-    if (timing.scene && scenes.find((s) => s.id === timing.scene)?.video) return null;
+    if (timing.scene) {
+      const idx = scenes.findIndex((s) => s.id === timing.scene);
+      const current = idx >= 0 ? scenes[idx] : undefined;
+      if (current?.video) return null;
+      if (timing.leadIn && timing.transitions && current && transitionKind(current) !== 'cut') {
+        const prior =
+          timing.priorScene !== undefined
+            ? scenes.find((s) => s.id === timing.priorScene)
+            : idx > 0
+              ? scenes[idx - 1]
+              : undefined;
+        if (prior?.video) return null;
+      }
+    }
     const chunks: string[] = [
       `${dimensions.width}x${dimensions.height}`,
       document.documentElement.dataset.theme ?? '',

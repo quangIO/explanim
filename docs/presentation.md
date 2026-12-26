@@ -96,7 +96,7 @@ console.log(video.output, video.frames, video.duration);
 | `signal`      | None                  | `AbortSignal` to cancel a running render cleanly while keeping already-cached segments.                                                 |
 | `onProgress`  | None                  | Receive the number of frames captured (or reused from cache) so far.                                                                    |
 
-Omit `hold` to let each stop follow the text. A slide's `hold` fixes its opening pause. A beat's `hold` fixes the pause after that beat. Both take precedence over the render option. Use `hold: 0` to continue immediately. With `withPresenterStops`, only the selected stops pause. Moves and explicit pauses round to the nearest frame. The result includes `output`, `width`, `height`, `fps`, `frames` and `duration` in seconds, and the `stops` with their start, motion and end.
+Omit `hold` to let each stop follow the text. A slide's `hold` fixes its opening pause. A beat's `hold` fixes the pause after that beat. Both take precedence over the render option. Use `hold: 0` to continue immediately. With `withPresenterStops`, only the selected stops pause. Moves and explicit pauses round to the nearest frame. The result includes `output`, `width`, `height`, `fps`, `frames` and `duration` in seconds, the `stops` with their start, motion and end, `chapters`, and `cached` (count of scenes reused from `cacheDir`).
 
 To narrate a deck, call `measureVideoTiming` with the same timing options. It returns the same `stops` without capturing a frame. Record to those intervals, set each `hold` to fit, then pass the recording as `audio`.
 

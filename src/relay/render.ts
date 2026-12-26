@@ -195,6 +195,9 @@ function buildChapters(
     if (last && last.scene === stop.scene) {
       chapters[chapters.length - 1] = { ...last, endSec: stop.endSec };
     } else {
+      if (last && stop.startSec > last.endSec) {
+        chapters[chapters.length - 1] = { ...last, endSec: stop.startSec };
+      }
       const entry = byId.get(stop.scene);
       const label = entry?.chapter
         ? `${entry.chapter}: ${entry.title}`
@@ -202,7 +205,7 @@ function buildChapters(
       chapters.push({
         scene: stop.scene,
         title: label,
-        startSec: stop.startSec,
+        startSec: chapters.length === 0 ? 0 : stop.startSec,
         endSec: stop.endSec,
       });
     }
@@ -303,176 +306,55 @@ export async function renderVideo({
     concurrency ?? Math.min(4, Math.max(1, Math.floor(availableParallelism() / 2)));
 
   return withServer({ url, root }, (address) =>
-    openDeck(address, async (firstDeck) => {
-      checkAborted(signal);
-      const { width: w, height: h } = outputDimensions(firstDeck.size, width, format);
-      await firstDeck.page.setViewportSize({ width: w, height: h });
-      if (!firstDeck.scenes.length) throw new Error('Empty deck');
-      const sceneIds = resolveSceneIds(firstDeck.scenes, scene, scenes);
-      const useSegments =
-        Boolean(cacheDir) ||
-        scenes !== undefined ||
-        (scene === undefined && Math.min(requestedWorkers, sceneIds.length) > 1);
-      const workerCount = useSegments ? Math.min(requestedWorkers, sceneIds.length) : 1;
+    openDeck(
+      address,
+      async (firstDeck) => {
+        checkAborted(signal);
+        const { width: w, height: h } = outputDimensions(firstDeck.size, width, format);
+        await firstDeck.page.setViewportSize({ width: w, height: h });
+        if (!firstDeck.scenes.length) throw new Error('Empty deck');
+        const sceneIds = resolveSceneIds(firstDeck.scenes, scene, scenes);
+        const useSegments =
+          Boolean(cacheDir) ||
+          scenes !== undefined ||
+          (scene === undefined && Math.min(requestedWorkers, sceneIds.length) > 1);
+        const workerCount = useSegments ? Math.min(requestedWorkers, sceneIds.length) : 1;
 
-      const baseEncoding: Encoding = {
-        fps,
-        format,
-        audio,
-        transparent,
-        codec,
-        crf,
-        preset: encoderPreset,
-        videoArgs,
-        x264: preset.x264,
-        fast: preset.fast,
-        image: captureParams.format,
-        signal,
-      };
-      let completed = 0;
-      const onChunk = (copies: number) => {
-        completed += copies;
-        onProgress?.(completed);
-      };
-
-      const subtitleTrackFor = (changes: readonly SubtitleChange[], totalFrames: number) => {
-        const track = subtitleFiles(changes, totalFrames, fps);
-        return (
-          track && {
-            ...track,
-            embed: subtitles === true,
-            burn: subtitles === 'burn',
-          }
-        );
-      };
-
-      if (!useSegments) {
-        const capture = await createCapturer(firstDeck.page, captureParams, transparent);
-        const { frames, result } = captureStream(firstDeck, capture, {
-          scene,
+        const baseEncoding: Encoding = {
           fps,
-          hold,
-          transitions,
-          subtitles,
+          format,
+          audio,
+          transparent,
+          codec,
+          crf,
+          preset: encoderPreset,
+          videoArgs,
+          x264: preset.x264,
+          fast: preset.fast,
+          image: captureParams.format,
           signal,
-          onChunk,
-        });
-        let chapters: Chapter[] = [];
-        const files = await encode(file, baseEncoding, frames, () => {
-          chapters = buildChapters(result.stops, firstDeck.catalog);
-          return {
-            seconds: result.frames / fps,
-            track: subtitleTrackFor(result.changes, result.frames),
-            chapters: embedChapters ? chapters : undefined,
-          };
-        });
-        return {
-          output: file,
-          width: w,
-          height: h,
-          fps,
-          frames: result.frames,
-          duration: result.frames / fps,
-          subtitles: files,
-          stops: result.stops,
-          chapters,
-          cached: 0,
         };
-      }
+        let completed = 0;
+        const onChunk = (copies: number) => {
+          completed += copies;
+          onProgress?.(completed);
+        };
 
-      const dir = dirname(file);
-      await mkdir(dir, { recursive: true });
-      const cacheRoot = cacheDir ? resolve(cacheDir) : undefined;
-      if (cacheRoot) await mkdir(cacheRoot, { recursive: true });
-      const temp = await mkdtemp(join(dir, '.explanim-'));
-      const ext = segmentExtension(format);
-      const timescale = format === 'mp4' || format === 'mov' ? fps * 1000 : undefined;
-      const threads = Math.max(2, Math.floor(availableParallelism() / workerCount));
-      const segmentEncoding: Encoding = {
-        ...baseEncoding,
-        audio: undefined,
-        threads,
-        timescale,
-      };
-      const configKey = JSON.stringify({
-        v: 1,
-        format,
-        width: w,
-        height: h,
-        fps,
-        quality,
-        transparent,
-        codec: codec ?? null,
-        crf: crf ?? null,
-        preset: encoderPreset ?? null,
-        videoArgs: videoArgs ?? null,
-        hold: hold ?? null,
-        transitions,
-        captureParams,
-        subtitles: Boolean(subtitles),
-      });
-      const segments = sceneIds.map((_, i) =>
-        join(temp, `seg-${String(i).padStart(4, '0')}.${ext}`),
-      );
-      const results: StreamResult[] = new Array(sceneIds.length);
-      let cached = 0;
-      let nextIndex = 0;
-      let failed = false;
-
-      const runWorker = async (deck: OpenDeck) => {
-        const capture = await createCapturer(deck.page, captureParams, transparent);
-        while (!failed && !signal?.aborted) {
-          const index = nextIndex++;
-          if (index >= sceneIds.length) return;
-          const sceneId = sceneIds[index];
-          const priorScene = index > 0 ? sceneIds[index - 1] : undefined;
-          const leadIn = index > 0 && transitions;
-
-          let cacheKey: string | undefined;
-          if (cacheRoot) {
-            const digest = await deck.digest({
-              scene: sceneId,
-              leadIn,
-              priorScene,
-              fps,
-              hold,
-              transitions,
-            });
-            checkAborted(signal);
-            if (digest !== null) {
-              cacheKey = createHash('sha256')
-                .update(configKey)
-                .update('\0')
-                .update(sceneId)
-                .update('\0')
-                .update(priorScene ?? '')
-                .update('\0')
-                .update(digest)
-                .digest('hex')
-                .slice(0, 32);
-              const cachedSeg = join(cacheRoot, `${cacheKey}.${ext}`);
-              const cachedMeta = join(cacheRoot, `${cacheKey}.json`);
-              if (existsSync(cachedSeg) && existsSync(cachedMeta)) {
-                try {
-                  const meta = JSON.parse(await readFile(cachedMeta, 'utf8')) as StreamResult;
-                  if (Number.isSafeInteger(meta.frames) && meta.frames > 0) {
-                    segments[index] = cachedSeg;
-                    results[index] = meta;
-                    cached++;
-                    onChunk(meta.frames);
-                    continue;
-                  }
-                } catch {
-                  /* re-render corrupted cache entry */
-                }
-              }
+        const subtitleTrackFor = (changes: readonly SubtitleChange[], totalFrames: number) => {
+          const track = subtitleFiles(changes, totalFrames, fps);
+          return (
+            track && {
+              ...track,
+              embed: subtitles === true,
+              burn: subtitles === 'burn',
             }
-          }
+          );
+        };
 
-          const { frames, result } = captureStream(deck, capture, {
-            scene: sceneId,
-            leadIn,
-            priorScene,
+        if (!useSegments) {
+          const capture = await createCapturer(firstDeck.page, captureParams, transparent);
+          const { frames, result } = captureStream(firstDeck, capture, {
+            scene,
             fps,
             hold,
             transitions,
@@ -480,73 +362,199 @@ export async function renderVideo({
             signal,
             onChunk,
           });
-          await encodeSegment(segments[index], segmentEncoding, frames);
-          results[index] = result;
-
-          if (cacheRoot && cacheKey) {
-            const stamp = `${process.pid}-${index}-${Date.now()}`;
-            const tmpSeg = join(cacheRoot, `${cacheKey}.${ext}.tmp-${stamp}`);
-            const tmpMeta = join(cacheRoot, `${cacheKey}.json.tmp-${stamp}`);
-            await copyFile(segments[index], tmpSeg);
-            await rename(tmpSeg, join(cacheRoot, `${cacheKey}.${ext}`));
-            await writeFile(tmpMeta, JSON.stringify(result));
-            await rename(tmpMeta, join(cacheRoot, `${cacheKey}.json`));
-          }
+          let chapters: Chapter[] = [];
+          const files = await encode(file, baseEncoding, frames, () => {
+            chapters = buildChapters(result.stops, firstDeck.catalog);
+            return {
+              seconds: result.frames / fps,
+              track: subtitleTrackFor(result.changes, result.frames),
+              chapters: embedChapters ? chapters : undefined,
+            };
+          });
+          return {
+            output: file,
+            width: w,
+            height: h,
+            fps,
+            frames: result.frames,
+            duration: result.frames / fps,
+            subtitles: files,
+            stops: result.stops,
+            chapters,
+            cached: 0,
+          };
         }
-      };
 
-      try {
-        await Promise.all(
-          Array.from({ length: workerCount }, (_, worker) =>
-            (worker === 0
-              ? runWorker(firstDeck)
-              : openDeck(address, runWorker, { width: w, height: h })
-            ).catch((error) => {
-              failed = true;
-              throw error;
-            }),
-          ),
-        );
-        checkAborted(signal);
-        const changes: SubtitleChange[] = [];
-        const stops: DeckStop[] = [];
-        let totalFrames = 0;
-        for (const result of results) {
-          const offsetSec = totalFrames / fps;
-          for (const change of result.changes)
-            changes.push({ ...change, frame: change.frame + totalFrames });
-          for (const stop of result.stops)
-            stops.push({
-              ...stop,
-              startSec: stop.startSec + offsetSec,
-              endSec: stop.endSec + offsetSec,
-            });
-          totalFrames += result.frames;
-        }
-        const chapters = buildChapters(stops, firstDeck.catalog);
-        const files = await concatSegments(file, temp, segments, {
-          encoding: { ...baseEncoding, timescale },
-          audio,
-          seconds: totalFrames / fps,
-          track: subtitleTrackFor(changes, totalFrames),
-          chapters: embedChapters ? chapters : undefined,
-        });
-        return {
-          output: file,
+        const dir = dirname(file);
+        await mkdir(dir, { recursive: true });
+        const cacheRoot = cacheDir ? resolve(cacheDir) : undefined;
+        if (cacheRoot) await mkdir(cacheRoot, { recursive: true });
+        const temp = await mkdtemp(join(dir, '.explanim-'));
+        const ext = segmentExtension(format);
+        const timescale = format === 'mp4' || format === 'mov' ? fps * 1000 : undefined;
+        const threads = Math.max(2, Math.floor(availableParallelism() / workerCount));
+        const segmentEncoding: Encoding = {
+          ...baseEncoding,
+          audio: undefined,
+          threads,
+          timescale,
+        };
+        const configKey = JSON.stringify({
+          v: 1,
+          format,
           width: w,
           height: h,
           fps,
-          frames: totalFrames,
-          duration: totalFrames / fps,
-          subtitles: files,
-          stops,
-          chapters,
-          cached,
+          quality,
+          transparent,
+          codec: codec ?? null,
+          crf: crf ?? null,
+          preset: encoderPreset ?? null,
+          videoArgs: videoArgs ?? null,
+          hold: hold ?? null,
+          transitions,
+          captureParams,
+          subtitles: Boolean(subtitles),
+        });
+        const segments = sceneIds.map((_, i) =>
+          join(temp, `seg-${String(i).padStart(4, '0')}.${ext}`),
+        );
+        const results: StreamResult[] = new Array(sceneIds.length);
+        let cached = 0;
+        let nextIndex = 0;
+        let failed = false;
+
+        const runWorker = async (deck: OpenDeck) => {
+          const capture = await createCapturer(deck.page, captureParams, transparent);
+          while (!failed && !signal?.aborted) {
+            const index = nextIndex++;
+            if (index >= sceneIds.length) return;
+            const sceneId = sceneIds[index];
+            const priorScene = index > 0 ? sceneIds[index - 1] : undefined;
+            const leadIn = index > 0 && transitions;
+
+            let cacheKey: string | undefined;
+            if (cacheRoot) {
+              const digest = await deck.digest({
+                scene: sceneId,
+                leadIn,
+                priorScene,
+                fps,
+                hold,
+                transitions,
+              });
+              checkAborted(signal);
+              if (digest !== null) {
+                cacheKey = createHash('sha256')
+                  .update(configKey)
+                  .update('\0')
+                  .update(sceneId)
+                  .update('\0')
+                  .update(priorScene ?? '')
+                  .update('\0')
+                  .update(digest)
+                  .digest('hex')
+                  .slice(0, 32);
+                const cachedSeg = join(cacheRoot, `${cacheKey}.${ext}`);
+                const cachedMeta = join(cacheRoot, `${cacheKey}.json`);
+                if (existsSync(cachedSeg) && existsSync(cachedMeta)) {
+                  try {
+                    const meta = JSON.parse(await readFile(cachedMeta, 'utf8')) as StreamResult;
+                    if (Number.isSafeInteger(meta.frames) && meta.frames > 0) {
+                      segments[index] = cachedSeg;
+                      results[index] = meta;
+                      cached++;
+                      onChunk(meta.frames);
+                      continue;
+                    }
+                  } catch {
+                    /* re-render corrupted cache entry */
+                  }
+                }
+              }
+            }
+
+            const { frames, result } = captureStream(deck, capture, {
+              scene: sceneId,
+              leadIn,
+              priorScene,
+              fps,
+              hold,
+              transitions,
+              subtitles,
+              signal,
+              onChunk,
+            });
+            await encodeSegment(segments[index], segmentEncoding, frames);
+            results[index] = result;
+
+            if (cacheRoot && cacheKey) {
+              const stamp = `${process.pid}-${index}-${Date.now()}`;
+              const tmpSeg = join(cacheRoot, `${cacheKey}.${ext}.tmp-${stamp}`);
+              const tmpMeta = join(cacheRoot, `${cacheKey}.json.tmp-${stamp}`);
+              await copyFile(segments[index], tmpSeg);
+              await rename(tmpSeg, join(cacheRoot, `${cacheKey}.${ext}`));
+              await writeFile(tmpMeta, JSON.stringify(result));
+              await rename(tmpMeta, join(cacheRoot, `${cacheKey}.json`));
+            }
+          }
         };
-      } finally {
-        await rm(temp, { recursive: true, force: true });
-      }
-    }),
+
+        try {
+          await Promise.all(
+            Array.from({ length: workerCount }, (_, worker) =>
+              (worker === 0
+                ? runWorker(firstDeck)
+                : openDeck(address, runWorker, { width: w, height: h }, signal)
+              ).catch((error) => {
+                failed = true;
+                throw error;
+              }),
+            ),
+          );
+          checkAborted(signal);
+          const changes: SubtitleChange[] = [];
+          const stops: DeckStop[] = [];
+          let totalFrames = 0;
+          for (const result of results) {
+            const offsetSec = totalFrames / fps;
+            for (const change of result.changes)
+              changes.push({ ...change, frame: change.frame + totalFrames });
+            for (const stop of result.stops)
+              stops.push({
+                ...stop,
+                startSec: stop.startSec + offsetSec,
+                endSec: stop.endSec + offsetSec,
+              });
+            totalFrames += result.frames;
+          }
+          const chapters = buildChapters(stops, firstDeck.catalog);
+          const files = await concatSegments(file, temp, segments, {
+            encoding: { ...baseEncoding, timescale },
+            audio,
+            seconds: totalFrames / fps,
+            track: subtitleTrackFor(changes, totalFrames),
+            chapters: embedChapters ? chapters : undefined,
+          });
+          return {
+            output: file,
+            width: w,
+            height: h,
+            fps,
+            frames: totalFrames,
+            duration: totalFrames / fps,
+            subtitles: files,
+            stops,
+            chapters,
+            cached,
+          };
+        } finally {
+          await rm(temp, { recursive: true, force: true });
+        }
+      },
+      undefined,
+      signal,
+    ),
   );
 }
 

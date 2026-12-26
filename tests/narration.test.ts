@@ -76,7 +76,7 @@ describe('narration cue alignment and planning', () => {
     const ts = formatTimingModule(plan);
     expect(ts).toContain('export const hold =');
     expect(ts).toContain('export const cue =');
-    expect(ts).toContain("'a/end': { hold: 2.22, cues: {} }");
+    expect(ts).toContain('"a/end": { hold: 2.22, cues: {} }');
 
     const subs = narrationSubtitles(plan)!;
     expect(subs.srt).toContain('00:00:00,300 --> 00:00:02,480\nFirst beat.');
