@@ -35,6 +35,7 @@ export function createVideoController(
   let generation = 0;
   let wanted = false;
   let restart = false;
+  let loadFailed = false;
   const update = (patch: Partial<VideoState>) => {
     if (!state) return;
     const next = { ...state, ...patch };
@@ -63,6 +64,7 @@ export function createVideoController(
     pending = undefined;
     player?.destroy();
     player = undefined;
+    loadFailed = false;
     current = undefined;
     state = undefined;
   };
@@ -105,6 +107,7 @@ export function createVideoController(
           next.destroy();
           return;
         }
+        loadFailed = false;
         player = next;
         next.mute(state!.muted);
         if (restart) next.restart();
@@ -115,8 +118,12 @@ export function createVideoController(
         }
       },
       (error: unknown) => {
-        if (turn === generation && (error as { name?: string })?.name !== 'AbortError')
-          update({ status: 'error' });
+        if (turn === generation) {
+          if ((error as { name?: string })?.name !== 'AbortError') {
+            loadFailed = true;
+            update({ status: 'error' });
+          }
+        }
       },
     );
   };
@@ -131,9 +138,9 @@ export function createVideoController(
       } else if (action.type === 'pause') {
         wanted = false;
         player?.pause();
-        update({ status: 'paused' });
+        if (!loadFailed) update({ status: 'paused' });
       } else {
-        if (state.status === 'error') select(current, true);
+        if (state.status === 'error' || (loadFailed && !player)) select(current, true);
         wanted = true;
         if (action.type === 'restart') {
           restart = true;

@@ -12,7 +12,7 @@ export class Stage {
   readonly root: HTMLElement;
   readonly svg: SVGSVGElement;
   readonly dom: HTMLElement;
-  readonly canvas: HTMLCanvasElement;
+  canvas: HTMLCanvasElement;
   readonly cam: Camera = ortho2D();
   readonly size: StageSize;
   private readonly restoreHost: () => void;
@@ -37,19 +37,7 @@ export class Stage {
       else this.root.dataset.transitioning = transitioning;
     };
     this.root.classList.add('stage');
-    this.canvas = document.createElement('canvas');
-    this.canvas.className = 'layer layer-canvas';
-    this.canvas.width = width;
-    this.canvas.height = height;
-    const rawGetContext = this.canvas.getContext.bind(this.canvas);
-    this.canvas.getContext = ((...args: Parameters<HTMLCanvasElement['getContext']>) => {
-      const ctx = rawGetContext(...args);
-      if (ctx) {
-        this._canvasActive = true;
-        this.canvas.dataset.canvasActive = 'true';
-      }
-      return ctx;
-    }) as HTMLCanvasElement['getContext'];
+    this.canvas = this.createCanvas();
     this.svg = svgEl('svg', {
       class: 'layer layer-svg',
       viewBox: `0 0 ${width} ${height}`,
@@ -60,7 +48,23 @@ export class Stage {
     this.root.append(this.canvas, this.svg, this.dom);
   }
 
-  /** A fresh MountCtx for a primitive (its own <g>/<div> subtrees are made by it). */
+  private createCanvas(): HTMLCanvasElement {
+    const canvas = document.createElement('canvas');
+    canvas.className = 'layer layer-canvas';
+    canvas.width = this.size.width;
+    canvas.height = this.size.height;
+    const rawGetContext = canvas.getContext.bind(canvas);
+    canvas.getContext = ((...args: Parameters<HTMLCanvasElement['getContext']>) => {
+      const ctx = rawGetContext(...args);
+      if (ctx) {
+        this._canvasActive = true;
+        canvas.dataset.canvasActive = 'true';
+      }
+      return ctx;
+    }) as HTMLCanvasElement['getContext'];
+    return canvas;
+  }
+
   get canvasActive(): boolean {
     return this._canvasActive;
   }
@@ -99,6 +103,7 @@ export class Stage {
     for (const listener of this.cameraListeners) listener(this.cam);
   }
 
+  /** A fresh MountCtx for a primitive (its own <g>/<div> subtrees are made by it). */
   ctx(): MountCtx {
     return {
       size: this.size,
@@ -118,8 +123,14 @@ export class Stage {
     this.cameraListeners.clear();
     Object.assign(this.cam, ortho2D());
     this.svg.setAttribute('viewBox', `0 0 ${this.size.width} ${this.size.height}`);
-    this._canvasActive = false;
-    delete this.canvas.dataset.canvasActive;
+    if (this._canvasActive) {
+      const fresh = this.createCanvas();
+      this.canvas.replaceWith(fresh);
+      this.canvas = fresh;
+      this._canvasActive = false;
+    } else {
+      delete this.canvas.dataset.canvasActive;
+    }
     this.svg.replaceChildren();
     this.dom.replaceChildren();
   }
